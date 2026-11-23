@@ -653,6 +653,7 @@ ADMIN_PUBLIC_ENDPOINTS = {
     "admin_login",
     "static",
     "index",
+    "favicon",
 
     # Các route học viên để không bị khóa bởi admin login
     "student_login",
@@ -6259,6 +6260,23 @@ def datetime_vn_filter(value):
 
     except Exception:
         return raw
+
+# =========================================================
+# FAVICON - LOGO TRÊN TAB TRÌNH DUYỆT
+# =========================================================
+
+@app.get("/favicon.ico")
+def favicon():
+    favicon_path = BASE_DIR / "static" / "logo.png"
+
+    if not favicon_path.is_file():
+        return "", 404
+
+    return send_file(
+        favicon_path,
+        mimetype="image/png",
+        max_age=0
+    )
 
 @app.get('/')
 def index():
