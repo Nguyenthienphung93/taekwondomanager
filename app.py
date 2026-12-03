@@ -11547,7 +11547,7 @@ def unpaid():
 
     summary["total"] = len(rows)
 
-    # Sắp xếp: Quá hạn -> cam -> vàng -> chưa đến hạn -> vãng lai
+    # Sắp xếp theo trạng thái và số ngày còn lại
     status_order = {
         "overdue": 0,
         "near_3_0": 1,
@@ -11559,6 +11559,11 @@ def unpaid():
 
     rows.sort(key=lambda r: (
         status_order.get(r.get("fee_status"), 9),
+
+        r["fee_days_left"]
+        if isinstance(r.get("fee_days_left"), int)
+        else float("inf"),
+
         str(r.get("classroom") or ""),
         str(r.get("timeclass") or ""),
         str(r.get("name") or "")
