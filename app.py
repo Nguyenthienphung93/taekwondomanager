@@ -7385,6 +7385,85 @@ def inject_student_welcome_popup():
             "welcome_months_count": 0,
         }
 
+def get_paid_dan_level_web(row):
+    """
+    Lấy đẳng dự thi đã ghi trên hóa đơn.
+    Không dựa vào cấp đai hiện tại của võ sinh.
+    """
+
+    text = remove_accents(
+        str(row.get("thang_dong_phi") or "")
+    ).lower()
+
+    match = re.search(
+        r"\bthi\s+dang\s+(\d+)(?:\s*dang)?\b",
+        text
+    )
+
+    if match:
+        return f"{int(match.group(1))} Đẳng"
+
+    return ""
+
+
+def get_paid_exam_amount_web(row, fees_settings):
+    """
+    Tách tiền thi cấp và thi đẳng khỏi tổng hóa đơn.
+    """
+
+    ma_quy = str(
+        row.get("ma_quy") or ""
+    ).strip().upper()
+
+    text = remove_accents(
+        str(row.get("thang_dong_phi") or "")
+    ).lower()
+
+    exam_amount = 0
+
+    # =========================
+    # THI CẤP
+    # =========================
+    if (
+        re.fullmatch(r"Q[1-4]\d{4}", ma_quy)
+        or "thi cap" in text
+    ):
+        exam_amount += money_to_int_web(
+            fees_settings.get("exam_fee", 300000)
+        )
+
+    # =========================
+    # THI ĐẲNG
+    # =========================
+    dan_level = get_paid_dan_level_web(row)
+
+    if dan_level:
+        dan_fees = fees_settings.get(
+            "dan_fees", {}
+        ) or {}
+
+        if dan_level not in dan_fees:
+            raise ValueError(
+                f"Chưa cấu hình lệ phí {dan_level}"
+            )
+
+        exam_amount += money_to_int_web(
+            dan_fees[dan_level]
+        )
+
+    elif (
+        re.fullmatch(
+            r"(L1|L2|MN|MT|MB|QG)-\d{4}",
+            ma_quy
+        )
+        or "thi dang" in text
+    ):
+        raise ValueError(
+            "Không xác định được đẳng dự thi"
+        )
+
+    return exam_amount
+
 def build_tracking_rows_web(year, month, selected_class=""):
     """
     Dùng chung cho:
@@ -7421,6 +7500,13 @@ def build_tracking_rows_web(year, month, selected_class=""):
     total = 0
     cash = 0
     bank = 0
+
+    # Chỉ tải cấu hình lệ phí một lần
+    settings = load_app_settings()
+
+    fees_settings = settings.get(
+        "fees", {}
+    ) or {}
 
     # Danh sách lớp thực sự có trong tháng đang xem
     available_classes = set()
@@ -7474,26 +7560,26 @@ def build_tracking_rows_web(year, month, selected_class=""):
         )
 
         # =========================
-        # TÁCH TIỀN THI CẤP/ĐẲNG
+        # TÁCH RIÊNG TIỀN THI CẤP/ĐẲNG
         # =========================
-        exam_fee = 0
-
-        has_exam_fee = bool(
-            str(
-                r.get("ma_quy") or ""
-            ).strip()
-        )
-
-        if has_exam_fee:
-            exam_fee = get_app_setting_int(
-                "fees.exam_fee",
-                300000
+        try:
+            exam_fee = get_paid_exam_amount_web(
+                r,
+                fees_settings
             )
 
-        tuition_amount = amount - exam_fee
+            tuition_amount = max(
+                amount - exam_fee,
+                0
+            )
 
-        if tuition_amount < 0:
-            tuition_amount = 0
+        except ValueError as e:
+            flash(
+                f"Không thể tách học phí "
+                f"{r.get('ma_hv', '')}: {e}",
+                "warning"
+            )
+            continue
 
         # =========================
         # TIỀN HIỂN THỊ THEO THÁNG
@@ -11718,36 +11804,23 @@ def exam_tracking():
 
 
     def get_exam_fee_tracking(row):
-        """
-        Chỉ trả về PHÍ THI của võ sinh.
-        Không sử dụng tong_tien vì tong_tien có thể gồm cả học phí.
-        """
-
-        # =========================
-        # THI CẤP: Q1 / Q2 / Q3 / Q4
-        # =========================
+        # Thi cấp
         if quarter not in dan_quarters:
             return exam_fee
 
-        # =========================
-        # THI ĐẲNG
-        # Lấy mức phí theo đẳng dự thi
-        # =========================
-        ma_hv = str(row.get("ma_hv") or "").strip()
-        student = students_map.get(ma_hv, {})
+        # Thi đẳng: lấy đẳng dự thi từ hóa đơn
+        exam_belt = get_paid_dan_level_web(row)
 
-        current_belt = normalize_belt_name_web(
-            student.get("belt")
-        )
-
-        exam_belt = get_next_belt_web(current_belt)
-
-        # Cấp 1 thi lên 1 Đẳng
-        if current_belt == "Cấp 1":
-            exam_belt = "1 Đẳng"
+        if not exam_belt or exam_belt not in dan_fees:
+            flash(
+                f"Không xác định được lệ phí thi đẳng "
+                f"{row.get('ma_hv', '')}",
+                "warning"
+            )
+            return 0
 
         return money_to_int_web(
-            dan_fees.get(exam_belt, 0)
+            dan_fees[exam_belt]
         )
 
 
