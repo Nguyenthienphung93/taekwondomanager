@@ -154,6 +154,10 @@ html.legacy-kiosk,html.legacy-kiosk body{height:100%;min-height:0;overflow:hidde
 .legacy-kiosk .panel{box-shadow:none}
 .legacy-kiosk .tiles.is-empty{display:flex;font-size:16px}
 @media(max-height:480px){.legacy-kiosk main{overflow:auto}.legacy-kiosk .panel{flex:1 0 340px}}
+/* Hướng dẫn fullscreen: toast cố định, không làm thay đổi bố cục. */
+#fullHint{position:fixed;left:50%;top:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);z-index:1000;width:calc(100% - 40px);max-width:460px;box-sizing:border-box;margin:0;padding:22px 24px;background:#102b4b;border:1px solid #d3a92d;border-radius:15px;color:#fff;text-align:center;font-size:18px;font-weight:700;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.22);pointer-events:none}
+#fullHint[hidden]{display:none!important}
+@media(max-width:680px){ #fullHint{font-size:16px;padding:18px 20px}}
 </style>
 </head>
 <body>
@@ -191,8 +195,21 @@ html.legacy-kiosk,html.legacy-kiosk body{height:100%;min-height:0;overflow:hidde
   <div class="tiles" id="tiles"><div class="empty">Đang tải bảng chấm công…</div></div>
 </section>
 {% endif %}
-<div class="notice" id="fullHint" hidden></div>
 </main>
+<div class="notice" id="fullHint" role="status" aria-live="polite" hidden></div>
+<script>
+(function(){
+ var hint=document.getElementById('fullHint'),timer=null;
+ window.hhdIPad=function(){return /iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);};
+ window.hhdHideFullscreenHint=function(){if(timer!==null)clearTimeout(timer);timer=null;hint.setAttribute('hidden','');};
+ window.hhdShowFullscreenHint=function(){
+   if(timer!==null)clearTimeout(timer);
+   hint.textContent=navigator.standalone?'Đã mở bảng chấm công từ màn hình chính.':'Trên iPad: chọn Chia sẻ → Thêm vào màn hình chính.';
+   hint.removeAttribute('hidden');
+   timer=setTimeout(function(){hint.setAttribute('hidden','');timer=null;},3000);
+ };
+})();
+</script>
 <script>
 if(!window.__hhdLegacy){
 (() => {
@@ -200,7 +217,7 @@ if(!window.__hhdLegacy){
  function clock(){const d=new Date(Date.now()+(window.kioskTimeOffset||0));time.textContent=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(d);date.textContent=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}).format(d);}
  clock();setInterval(clock,1000);
  function sync(){const on=!!(document.fullscreenElement||document.webkitFullscreenElement||navigator.standalone);button.classList.toggle('active',on);button.title=on?'Thoát toàn màn hình':'Toàn màn hình';}
- button.addEventListener('click',async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;await f.call(document);}else{const f=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(!f)throw new Error();await f.call(document.documentElement);}hint.hidden=true;}catch(_){hint.hidden=false;hint.textContent='Nếu Safari trên iPad không hỗ trợ toàn màn hình: chọn Chia sẻ → Thêm vào màn hình chính, rồi mở biểu tượng vừa thêm.';}sync();});
+ button.addEventListener('click',async()=>{if(window.hhdIPad()){window.hhdShowFullscreenHint();return;}try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;await f.call(document);}else{const f=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(!f)throw new Error();await f.call(document.documentElement);}window.hhdHideFullscreenHint();}catch(_){window.hhdShowFullscreenHint();}sync();});
  document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);sync();
 })();
 }
@@ -218,7 +235,7 @@ if(!window.__hhdLegacy){
  };
  function clock(){var d=new Date(Date.now()+(window.kioskTimeOffset||0)+25200000);time.textContent=pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+':'+pad(d.getUTCSeconds());var label=['CN','T2','T3','T4','T5','T6','T7'][d.getUTCDay()]+', '+pad(d.getUTCDate())+'/'+pad(d.getUTCMonth()+1)+'/'+d.getUTCFullYear();if(date.textContent!==label)date.textContent=label;}
  clock();setInterval(clock,1000);
- button.addEventListener('click',function(){var el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;try{if(f){f.call(el);return;}}catch(e){}hint.removeAttribute('hidden');hint.textContent='Trên iPad: chọn Chia sẻ → Thêm vào màn hình chính, rồi mở biểu tượng vừa thêm.';});
+ button.addEventListener('click',function(){if(window.hhdIPad()){window.hhdShowFullscreenHint();return;}var el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;try{if(f){var result=f.call(el);if(result&&typeof result.then==='function')result.then(window.hhdHideFullscreenHint,window.hhdShowFullscreenHint);else window.hhdHideFullscreenHint();return;}}catch(e){}window.hhdShowFullscreenHint();});
 })();
 </script>
 {% if kiosk_ready %}
