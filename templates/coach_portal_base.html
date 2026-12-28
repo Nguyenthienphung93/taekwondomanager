@@ -1202,6 +1202,19 @@
             right:4px;
         }
 
+        /* Badge số thông báo chưa đọc, cả khi menu thu gọn. */
+        .portal-nav a.coach-notice-link{position:relative;overflow:visible}
+        .coach-notice-badge{
+            margin-left:auto;flex:0 0 auto;min-width:23px;height:23px;
+            padding:0 6px;border-radius:999px;background:#ef4444;color:#fff;
+            display:inline-flex;align-items:center;justify-content:center;
+            font-size:11px;font-weight:850;line-height:1;border:1px solid #ffffff35;
+        }
+        .coach-notice-badge[hidden]{display:none!important}
+        .sidebar-collapsed .coach-notice-badge{
+            position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;
+            font-size:10px;padding:0 4px;z-index:2;
+        }
 </style>
 
     {% block extra_css %}{% endblock %}
@@ -1227,7 +1240,7 @@
     </div>
 </header>
 
-<div class="portal-body" id="coachPortalBody">
+<div class="portal-body{% if active_page == 'coach_notifications' %} cn-layout{% endif %}" id="coachPortalBody">
     <aside class="portal-sidebar">
         
 
@@ -1247,11 +1260,30 @@
         </div>
 
         <nav class="portal-nav">
+            {% set initial_notice_count = (notices|rejectattr('read')|list|length) if active_page == 'coach_notifications' and notices is defined else 0 %}
+            <a class="coach-notice-link {{ 'active' if active_page == 'coach_notifications' else '' }}"
+               href="{{ url_for('coach_notifications') }}" data-tooltip="Thông báo" id="coachNoticeLink"
+               data-count-url="{{ url_for('coach_notification_unread_count') }}">
+                <i class="fa-solid fa-bell"></i>
+                <span class="nav-text">Thông báo</span>
+                <span class="coach-notice-badge" id="coachNoticeBadge" aria-live="polite"
+                      aria-label="{{ initial_notice_count }} thông báo chưa đọc"
+                      {% if initial_notice_count == 0 %}hidden{% endif %}>{{ '99+' if initial_notice_count > 99 else initial_notice_count }}</span>
+            </a>
+            
             <a class="{{ 'active' if active_page == 'coach_students' else '' }}"
                href="{{ url_for('coach_students') }}">
                 <i class="fa-solid fa-users"></i>
                 <span class="nav-text">Thông tin võ sinh</span>
             </a>
+
+            <a class="{{ 'active' if active_page == 'coach_attendance' else '' }}"
+               href="{{ url_for('coach_attendance') }}" data-tooltip="Attendance">
+                <i class="fa-solid fa-calendar-check"></i>
+                <span class="nav-text">Điểm danh</span>
+            </a>
+
+            
 
             <a class="{{ 'active' if active_page == 'coach_exam' else '' }}"
                href="{{ url_for('coach_exam') }}">
@@ -1488,6 +1520,43 @@ function autoHidePortalToasts() {
         }, 3000);
     });
 }
+
+// Fetch only the count; no message details or privileged keys in the browser.
+(function(){
+    const link=document.getElementById("coachNoticeLink");
+    const badge=document.getElementById("coachNoticeBadge");
+    if(!link||!badge)return;
+    let generation=0;
+    function displayUnread(value){
+        const count=Number(value);
+        if(!Number.isSafeInteger(count)||count<0)return;
+        badge.textContent=count>99?"99+":String(count);
+        badge.hidden=count===0;
+        badge.setAttribute("aria-label",count+" thông báo chưa đọc");
+        link.setAttribute("aria-label","Thông báo"+(count?" ("+count+" chưa đọc)":""));
+    }
+    async function refreshUnread(){
+        if(document.hidden)return;
+        const current=++generation;
+        try{
+            const response=await fetch(link.dataset.countUrl,{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
+            if(current!==generation)return;
+            if(response.status===401||response.status===403){displayUnread(0);return;}
+            if(!response.ok)return;
+            const data=await response.json();
+            if(current===generation&&data.ok)displayUnread(data.unread);
+        }catch(e){/* Giữ số gần nhất nếu mạng tạm thời gián đoạn. */}
+    }
+    document.addEventListener("coach-notice-count",function(event){
+        ++generation; // Không để phản hồi cũ ghi đè sau khi vừa đọc.
+        displayUnread(event.detail.unread);
+        refreshUnread(); // Đối chiếu cả tin mới từ Admin, nếu có.
+    });
+    document.addEventListener("visibilitychange",function(){if(!document.hidden)refreshUnread();});
+    window.addEventListener("pageshow",function(event){if(event.persisted)refreshUnread();});
+    refreshUnread();
+    setInterval(refreshUnread,30000);
+})();
 
 document.addEventListener("DOMContentLoaded", function () {
     const body = document.getElementById("coachPortalBody");

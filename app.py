@@ -660,6 +660,7 @@ ADMIN_PUBLIC_ENDPOINTS = {
     "student_logout",
     "student_portal_home",
     "student_portal_notifications",
+    "student_portal_attendance_month",
     "student_portal_notification_detail",
     "student_portal_info",
     "student_portal_club_info",
@@ -842,6 +843,10 @@ def require_admin_login_for_management_pages():
 
     # Cho phép các endpoint public
     if request.endpoint in ADMIN_PUBLIC_ENDPOINTS:
+        return None
+
+    # Kiosk có xác thực thiết bị riêng, không cấp phiên Coach/Admin.
+    if path in {"/attendance-app", "/attendance-app/activate", "/attendance-app/data", "/attendance-app/save"}:
         return None
 
     # Cho phép static và bộ học viên
@@ -20449,6 +20454,956 @@ def reports_finance_export():
             "officedocument.spreadsheetml.sheet"
         ),
     )
+
+# =========================================================
+# ATTENDANCE - ĐIỂM DANH VÀ NGHỈ CÓ PHÉP (ADMIN)
+# Toàn bộ chức năng tích hợp trực tiếp trong app.py.
+# =========================================================
+def register_attendance(app, supabase, is_active):
+    import hmac
+    import secrets
+
+    TABLE = "attendance_time_off"
+    VN_TZ = timezone(timedelta(hours=7))
+    PAGE_SIZE = 500
+
+
+    def _today():
+        return datetime.now(VN_TZ).date()
+
+
+    def _norm(value):
+        value = str(value or "").replace("đ", "d").replace("Đ", "D")
+        return "".join(c for c in unicodedata.normalize("NFKD", value)
+                       if not unicodedata.combining(c)).casefold().strip()
+
+
+    def _number(value, default, low, high):
+        try:
+            result = int(value)
+        except (TypeError, ValueError):
+            return default
+        return result if low <= result <= high else default
+
+
+    def _birth_year(value):
+        match = re.search(r"\b(?:19|20)\d{2}\b", str(value or ""))
+        return match.group(0) if match else ""
+
+
+    def _pages(query_factory):
+        result = []
+        for start in range(0, 1000000, PAGE_SIZE):
+            batch = query_factory().range(start, start + PAGE_SIZE - 1).execute().data or []
+            result.extend(batch)
+            if len(batch) < PAGE_SIZE:
+                return result
+        raise RuntimeError("Attendance pagination limit exceeded")
+
+
+    def _parse_date(value):
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise ValueError("Ngày nghỉ không hợp lệ.")
+        result = date.fromisoformat(value)
+        if not 1900 <= result.year <= 2199:
+            raise ValueError("Năm nghỉ không hợp lệ.")
+        return result
+
+    # Chỉ dùng khóa riêng trên backend; không hiển thị giá trị khóa.
+    def _env_clean(name):
+        return (os.getenv(name) or "").strip().strip('"').strip("'").strip()
+
+    def _key_kind(key):
+        # Chỉ nhận dạng loại khóa để chẩn đoán, KHÔNG xác thực hoặc cấp quyền.
+        if key.startswith("sb_secret_"):
+            return "secret"
+        if key.startswith("sb_publishable_"):
+            return "publishable/anon"
+        try:
+            import base64
+            import json
+            payload = key.split(".")[1]
+            role = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))).get("role")
+            if role in ("anon", "authenticated", "service_role"):
+                return role
+        except Exception:
+            pass
+        return "không xác định" if key else "chưa cấu hình"
+
+    key_names = ("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY")
+    source_name = next((name for name in key_names if _env_clean(name)), "SUPABASE_KEY")
+    selected_key = _env_clean(source_name)
+    connection_info = f"{source_name} · loại: {_key_kind(selected_key)}"
+    attendance_db = supabase
+    attendance_config_error = ""
+    if source_name != "SUPABASE_KEY":
+        try:
+            from supabase import create_client
+            from supabase_client import SUPABASE_URL
+            attendance_db = create_client(SUPABASE_URL, selected_key)
+        except Exception as exc:
+            attendance_config_error = f"Không khởi tạo được client nghỉ phép ({type(exc).__name__}). {connection_info}."
+            app.logger.warning("Attendance: client configuration error (%s)", type(exc).__name__)
+
+    def _attendance_db():
+        if attendance_config_error:
+            raise RuntimeError("ATTENDANCE_CONFIG")
+        return attendance_db
+
+    def _attendance_error(exc):
+        if attendance_config_error:
+            return attendance_config_error
+        code = getattr(exc, "code", None)
+        if not code and exc.args and isinstance(exc.args[0], dict):
+            code = exc.args[0].get("code")
+        if not code:
+            code = getattr(exc, "status_code", None)
+        if not code and getattr(exc, "response", None) is not None:
+            code = getattr(exc.response, "status_code", None)
+        code = str(code or type(exc).__name__)
+        # Không đưa nội dung exception, URL hoặc token ra giao diện.
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", code):
+            code = "UNKNOWN"
+        explanations = {
+            "42501": "Thiếu quyền truy cập bảng.",
+            "PGRST205": "Data API không tìm thấy bảng attendance_time_off.",
+            "42P01": "Không tìm thấy bảng attendance_time_off.",
+            "PGRST204": "Data API không tìm thấy cột yêu cầu.",
+            "42703": "Tên cột trong bảng không khớp.",
+            "PGRST116": "Kết quả truy vấn không hợp lệ.",
+            "PGRST301": "Khóa hoặc JWT không hợp lệ.",
+            "PGRST303": "Khóa hoặc JWT không hợp lệ.",
+            "401": "Xác thực API thất bại.",
+            "403": "API từ chối quyền truy cập.",
+        }
+        hint = explanations.get(code, "Không tải được dữ liệu nghỉ phép.")
+        if code in ("42501", "403") and _key_kind(selected_key) in ("anon", "publishable/anon", "authenticated"):
+            hint += " Cần cấu hình khóa backend riêng trong .env (SUPABASE_SERVICE_ROLE_KEY)."
+        return f"{hint} [Mã lỗi: {code}] — {connection_info}."
+
+    def active_students():
+        rows = _pages(lambda: supabase.table("student")
+                      .select("license,name,birthdate,gender,classroom,timeclass,active")
+                      .order("license"))
+        result = []
+        for row in rows:
+            if not is_active(row.get("active")) or not row.get("license"):
+                continue
+            item = {key: str(row.get(key) or "").strip() for key in
+                    ("license", "name", "birthdate", "gender", "classroom", "timeclass")}
+            item["birth_year"] = _birth_year(item["birthdate"])
+            result.append(item)
+        return sorted(result, key=lambda s: (_norm(s["name"].split()[-1] if s["name"] else ""),
+                                             _norm(s["name"]), s["license"]))
+
+    # Phân quyền HLV theo lớp được gán trong coaches.role.
+    def coach_scope(coach):
+        classroom = get_coach_classroom_web(coach)
+        if not classroom:
+            return []
+
+        def day_set(value):
+            # Quy đổi thứ Bảy / Chủ nhật của lớp cuối tuần về cùng kiểu dữ liệu.
+            return {7 if d == "T7" else 8 if d == "CN" else d
+                    for d in get_classroom_day_set_web(value)}
+
+        def allowed(student):
+            if coach_can_view_student_classroom_web(classroom, student["classroom"]):
+                return True
+            # Bổ sung giao nhau thứ Bảy giữa lớp ghép và lớp T7-CN.
+            return bool(day_set(classroom) & day_set(student["classroom"]))
+
+        return [s for s in active_students() if allowed(s)]
+
+    def token(coach_mode=False):
+        key = "coach_attendance_csrf" if coach_mode else "attendance_csrf"
+        if not session.get(key):
+            session[key] = secrets.token_urlsafe(32)
+        return session[key]
+
+    def csrf_guard(coach_mode=False):
+        key = "coach_attendance_csrf" if coach_mode else "attendance_csrf"
+        current = session.get(key, "")
+        sent = request.headers.get("X-Attendance-CSRF", "")
+        if not current or not hmac.compare_digest(current.encode(), sent.encode()):
+            return jsonify(ok=False, message="Phiên không hợp lệ. Hãy tải lại trang."), 403
+        return None
+
+    def guard():
+        if session.get("admin_logged_in") is not True:
+            return jsonify(ok=False, message="Vui lòng đăng nhập Admin."), 401
+        return csrf_guard()
+
+    def coach_guard():
+        coach = require_coach_login()
+        if not coach:
+            return None, (jsonify(ok=False, message="Vui lòng đăng nhập HLV."), 401)
+        if not get_coach_classroom_web(coach):
+            return None, (jsonify(ok=False, message="Tài khoản HLV chưa được gán lớp."), 403)
+        return coach, csrf_guard(coach_mode=True)
+
+    def leave_rows(first, last, licenses=None):
+        def query():
+            return (_attendance_db().table(TABLE)
+                    .select("student_license,leave_date,reason")
+                    .gte("leave_date", first.isoformat()).lte("leave_date", last.isoformat())
+                    .order("leave_date").order("student_license"))
+        if licenses is None:
+            return _pages(query)
+        # Chỉ truy vấn nghỉ phép của hội viên HLV được phép xem.
+        # Chia nhóm để tránh URL quá dài khi lớp có nhiều võ sinh.
+        codes = sorted(set(licenses))
+        result = []
+        for i in range(0, len(codes), 80):
+            chunk = codes[i:i+80]
+            result.extend(_pages(lambda: query().in_("student_license", chunk)))
+        return result
+
+    # Manual attendance: một bản ghi / võ sinh / ngày / lớp thực tế / ca thực tế.
+    PRESENT_TABLE = "attendance_present"
+    MANUAL_CLASSES = {"246": ("2 - 4 - 6", {2, 4, 6}),
+                      "357": ("3 - 5 - 7", {3, 5, 7}),
+                      "weekend": ("T7 - CN", {7, 8})}
+
+    def manual_class_keys(coach):
+        scope = get_coach_classroom_web(coach)
+        return list(MANUAL_CLASSES) if scope == "*" else [
+            k for k, (label, _) in MANUAL_CLASSES.items() if label == scope]
+
+    def manual_days(value):
+        return {7 if d == "T7" else 8 if d == "CN" else d
+                for d in get_classroom_day_set_web(value)}
+
+    def manual_default(keys, now):
+        weekday = now.weekday() + 2
+        mins = now.hour * 60 + now.minute
+        available = [k for k in keys if weekday in MANUAL_CLASSES[k][1]]
+        if "weekend" in available and (weekday == 8 or mins < 17 * 60):
+            cls = "weekend"
+        else:
+            cls = next((k for k in available if k != "weekend"), available[0] if available else keys[0])
+        return cls, 1 if cls == "weekend" or mins < 19 * 60 + 30 else 2
+
+    def present_rows(first, last, licenses=None):
+        def query():
+            return (_attendance_db().table(PRESENT_TABLE)
+                    .select("student_license,attendance_date,session_class,session_shift")
+                    .gte("attendance_date", first.isoformat()).lte("attendance_date", last.isoformat())
+                    .order("attendance_date").order("student_license")
+                    .order("session_class").order("session_shift"))
+        if licenses is None:
+            return _pages(query)
+        codes = sorted(set(licenses))
+        return [row for i in range(0, len(codes), 80)
+                for row in _pages(lambda: query().in_("student_license", codes[i:i+80]))]
+
+    def manual_present_codes(on_date, cls, shift):
+        return {r["student_license"] for r in _pages(
+            lambda: _attendance_db().table(PRESENT_TABLE).select("student_license")
+            .eq("attendance_date", on_date.isoformat()).eq("session_class", cls)
+            .eq("session_shift", shift).order("student_license"))}
+
+    def manual_session(coach, body, now, kiosk_manual=False):
+        keys = manual_class_keys(coach)
+        if not keys:
+            raise ValueError("HLV chưa được gán lớp điểm danh.")
+        default_class, default_shift = manual_default(keys, now)
+        cls = str(body.get("classroom") or default_class)
+        raw_shift = body.get("shift")
+        shift = int(raw_shift) if raw_shift is not None else (1 if cls == "weekend" else default_shift)
+        if cls not in keys or shift not in (1, 2) or (cls == "weekend" and shift != 1):
+            raise ValueError("Lớp hoặc ca không thuộc quyền phụ trách.")
+        if not kiosk_manual and now.weekday() + 2 not in MANUAL_CLASSES[cls][1]:
+            raise ValueError("Lớp này không có lịch tập hôm nay.")
+        return cls, shift
+
+    @app.get("/coach/attendance/manual")
+    def coach_manual_attendance():
+        coach, denied = coach_guard()
+        if denied:
+            return denied
+        return manual_data(coach, request.args)
+
+    def manual_data(coach, args, kiosk_manual=False):
+        now = datetime.now(VN_TZ)
+        keys = manual_class_keys(coach)
+        if not keys:
+            return jsonify(ok=False, message="HLV chưa được gán lớp."), 403
+        default_class, default_shift = manual_default(keys, now)
+        options = [{"key": k, "label": MANUAL_CLASSES[k][0],
+                    "available": now.weekday()+2 in MANUAL_CLASSES[k][1]} for k in keys]
+        try:
+            cls, shift = manual_session(coach, args, now, kiosk_manual=kiosk_manual)
+        except (ValueError, TypeError) as exc:
+            # Ngày không có lớp: vẫn cho UI thấy bộ chọn, không ghi điểm danh.
+            return jsonify(ok=True, date=now.date().isoformat(), time=now.isoformat(),
+                           classes=options, classroom=default_class, shift=default_shift,
+                           students=[], count=0, blocked=True, message=str(exc))
+        try:
+            rows = manual_present_codes(now.date(), cls, shift)
+            q = _norm(args.get("q", ""))[:100]
+            if q and len(q) < 2:
+                return jsonify(ok=False, message="Nhập ít nhất 2 ký tự để tìm toàn CLB."), 400
+            result = []
+            for s in active_students():
+                scheduled = (now.weekday()+2 in manual_days(s["classroom"])
+                             and (cls == "weekend" and normalize_student_classroom_web(s["classroom"]) == "T7 - CN"
+                                  or cls != "weekend" and normalize_student_classroom_web(s["classroom"]) != "T7 - CN"
+                                  and _norm(s["timeclass"]).replace(" ", "") == f"ca{shift}"))
+                if kiosk_manual:
+                    # Bộ lọc thủ công chọn theo lớp ĐĂNG KÝ, không phụ thuộc thứ hôm nay.
+                    # Lớp ghép 2-4-7 được hiển thị trong cả 246 và 357.
+                    is_weekend = normalize_student_classroom_web(s["classroom"]) == "T7 - CN"
+                    scheduled = (is_weekend if cls == "weekend" else
+                                 not is_weekend and bool(manual_days(s["classroom"]) & MANUAL_CLASSES[cls][1])
+                                 and _norm(s["timeclass"]).replace(" ", "") == f"ca{shift}")
+                # Ca cuối tuần sáng: học viên lớp T7-CN; học viên học bù tìm theo tên/mã.
+                if q:
+                    if q not in _norm(s["name"]) and q not in _norm(s["license"]):
+                        continue
+                elif not scheduled and s["license"] not in rows:
+                    continue
+                result.append({k: s[k] for k in ("license", "name", "classroom", "timeclass")} |
+                              {"present": s["license"] in rows, "scheduled": scheduled})
+            return jsonify(ok=True, date=now.date().isoformat(), time=now.isoformat(),
+                           classes=options, classroom=cls, shift=shift, students=result,
+                           count=len(rows), present_codes=sorted(rows), blocked=False)
+        except Exception as exc:
+            app.logger.warning("Manual attendance read failed (%s)", type(exc).__name__)
+            return jsonify(ok=False, message="Không tải được điểm danh. Kiểm tra SQL và kết nối backend."), 503
+
+    @app.post("/coach/attendance/manual")
+    def coach_manual_attendance_save():
+        """Lưu danh sách thay đổi của đúng một ca, không ghi đè toàn bộ ca."""
+        coach, denied = coach_guard()
+        if denied:
+            return denied
+        return manual_write(coach, request.get_json(silent=True))
+
+    def manual_write(coach, body, kiosk_manual=False):
+        now = datetime.now(VN_TZ)
+        if not isinstance(body, dict):
+            return jsonify(ok=False, message="Dữ liệu điểm danh không hợp lệ."), 400
+        if body.get("date") != now.date().isoformat():
+            return jsonify(ok=False, message="Đã sang ngày mới. Liên hệ Admin để xử lý bản nháp chưa lưu."), 409
+        # Tương thích template cũ khi cập nhật app.py trước template.
+        legacy = "items" not in body
+        items = [body] if legacy else body.get("items")
+        if not isinstance(items, list) or not 1 <= len(items) <= 500:
+            return jsonify(ok=False, message="Mỗi lần lưu từ 1 đến 500 thay đổi."), 400
+        try:
+            if not body.get("classroom") or body.get("shift") is None:
+                raise ValueError("Thiếu lớp hoặc ca.")
+            cls, shift = manual_session(coach, body, now, kiosk_manual=kiosk_manual)
+            changes = {}
+            for item in items:
+                if not isinstance(item, dict) or type(item.get("present")) is not bool:
+                    raise ValueError("Trạng thái điểm danh không hợp lệ.")
+                code = item.get("license")
+                if not isinstance(code, str) or not code.strip() or len(code) > 200:
+                    raise ValueError("Mã võ sinh không hợp lệ.")
+                code = code.strip()
+                if code in changes:
+                    raise ValueError("Danh sách có mã võ sinh trùng.")
+                changes[code] = item["present"]
+            valid = {s["license"] for s in active_students()}
+            if any(code not in valid for code in changes):
+                return jsonify(ok=False, message="Có võ sinh không tồn tại hoặc đã ngừng hoạt động. Bản nháp chưa được xác nhận."), 404
+            actor = str(coach.get("coach_code") or session.get("coach_code") or "").strip()
+            if not actor:
+                return jsonify(ok=False, message="Không xác định được mã HLV."), 403
+            db = _attendance_db()
+            rows = [{"student_license": code, "attendance_date": now.date().isoformat(),
+                     "session_class": cls, "session_shift": shift, "marked_by": actor,
+                     "marked_at": now.isoformat()} for code, present in changes.items() if present]
+            removed = [code for code, present in changes.items() if not present]
+            # Các lệnh ghi theo nhóm, idempotent. Không xóa người không nằm trong
+            # danh sách thay đổi; retry toàn bộ nếu bất kỳ lệnh nào lỗi.
+            if rows:
+                db.table(PRESENT_TABLE).upsert(rows,
+                    on_conflict="student_license,attendance_date,session_class,session_shift",
+                    ignore_duplicates=True).execute()
+            for i in range(0, len(removed), 80):
+                db.table(PRESENT_TABLE).delete().eq("attendance_date", now.date().isoformat()).eq(
+                    "session_class", cls).eq("session_shift", shift).in_("student_license", removed[i:i+80]).execute()
+            codes = manual_present_codes(now.date(), cls, shift)
+            result = dict(ok=True, count=len(codes), present_codes=sorted(codes), saved=len(changes))
+            if legacy:
+                result["present"] = body["present"]
+            return jsonify(**result)
+        except (ValueError, TypeError) as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        except Exception as exc:
+            app.logger.warning("Manual attendance batch write failed (%s)", type(exc).__name__)
+            return jsonify(ok=False, message="Chưa xác nhận được toàn bộ lượt lưu. Bản nháp được giữ, hãy bấm Tạm lưu để thử lại."), 503
+
+    # ---------------------------------------------------------
+    # iPad kiosk: không đăng nhập tài khoản, kích hoạt thiết bị một lần.
+    # Không mở API danh sách võ sinh ra Internet công cộng.
+    # ---------------------------------------------------------
+    KIOSK_COOKIE = "hhd_attendance_device"
+    KIOSK_TTL = 180 * 24 * 60 * 60
+
+    def kiosk_secret():
+        value = _env_clean("ATTENDANCE_KIOSK_TOKEN")
+        return value if len(value) >= 32 else ""
+
+    def kiosk_device():
+        # Cookie riêng ký HMAC với thời hạn rõ ràng, không phải cookie login.
+        raw = request.cookies.get(KIOSK_COOKIE, "")
+        if not kiosk_secret() or len(raw) > 200:
+            return None
+        parts = raw.split(".")
+        if len(parts) != 3:
+            return None
+        device, expires, signature = parts
+        if not re.fullmatch(r"[a-f0-9]{32}", device) or not re.fullmatch(r"[0-9]{1,12}", expires):
+            return None
+        if int(expires) <= int(datetime.now(VN_TZ).timestamp()):
+            return None
+        if not hmac.compare_digest(signature.encode(), kiosk_digest("cookie", device, expires).encode()):
+            return None
+        return device
+
+    def kiosk_digest(purpose, device, *parts):
+        message = "|".join((purpose, device, *map(str, parts)))
+        return hmac.new(kiosk_secret().encode(), message.encode(), hashlib.sha256).hexdigest()
+
+    def kiosk_response(result):
+        response = app.make_response(result)
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    def kiosk_guard():
+        device = kiosk_device()
+        if not device:
+            return None, kiosk_response((jsonify(ok=False, message="Thiết bị chưa kích hoạt hoặc đã hết hạn. Tải lại trang để kích hoạt."), 401))
+        supplied = request.headers.get("X-Attendance-CSRF", "")
+        if not supplied or not hmac.compare_digest(supplied.encode(), kiosk_digest("csrf", device).encode()):
+            return None, kiosk_response((jsonify(ok=False, message="Phiên thiết bị không hợp lệ. Tải lại trang."), 403))
+        return device, None
+
+    def kiosk_coach(device):
+        # Chỉ dùng nội bộ tại hai API kiosk, KHÔNG cấp quyền đăng nhập HLV.
+        return {"role": "HLV Trưởng", "coach_code": "kiosk:" + device[:16]}
+
+    def kiosk_slots(day):
+        # Thời gian cho phép điểm danh: 17h cho ca tối, 08h30 cuối tuần.
+        # Khoảng thời gian nửa mở [start, end) để không trùng 19h30.
+        weekday = day.weekday() + 2
+        slots = []
+        if weekday in (7, 8):
+            slots.append(("weekend", 1, "08:30", "10:30", "08:30 – 10:30"))
+        if weekday in (2, 4, 6, 3, 5, 7):
+            cls = "246" if weekday in (2, 4, 6) else "357"
+            slots.extend([(cls, 1, "17:00", "19:30", "Ca 1 · 18:00 – 19:30"),
+                          (cls, 2, "19:30", "21:00", "Ca 2 · 19:30 – 21:00")])
+        def at(value):
+            hour, minute = map(int, value.split(":"))
+            return datetime(day.year, day.month, day.day, hour, minute, tzinfo=VN_TZ)
+        return [{"date": day.isoformat(), "classroom": cls, "shift": shift,
+                 "class_label": MANUAL_CLASSES[cls][0], "shift_label": label,
+                 "start": at(start), "end": at(end)}
+                for cls, shift, start, end, label in slots]
+
+    def kiosk_schedule(now):
+        today = kiosk_slots(now.date())
+        for slot in today:
+            if slot["start"] <= now < slot["end"]:
+                return slot, slot, slot["end"]
+        for offset in range(8):
+            for slot in kiosk_slots(now.date() + timedelta(days=offset)):
+                if slot["start"] > now:
+                    # Ngoài giờ: ưu tiên hiển thị ca sắp tới, không trả danh sách.
+                    return None, slot, slot["start"]
+        return None, None, now + timedelta(minutes=1)
+
+    @app.get("/attendance-app")
+    def attendance_app():
+        device = kiosk_device()
+        return kiosk_response(render_template("attendance_app.html", kiosk_ready=bool(device),
+            kiosk_configured=bool(kiosk_secret()), kiosk_error="",
+            kiosk_csrf=kiosk_digest("csrf", device) if device else ""))
+
+    @app.post("/attendance-app/activate")
+    def attendance_app_activate():
+        secret = kiosk_secret()
+        submitted = str(request.form.get("activation_code", ""))
+        # Mã nhập trên iPad độc lập với khóa ký cookie và token.
+        # Nếu chưa đặt mã riêng, giữ hành vi cũ để tương thích cấu hình hiện tại.
+        activation_code = _env_clean("ATTENDANCE_KIOSK_ACTIVATION_CODE") or secret
+        if not secret or len(submitted) > 512 or not hmac.compare_digest(submitted.encode(), activation_code.encode()):
+            return kiosk_response((render_template("attendance_app.html", kiosk_ready=False,
+                kiosk_configured=bool(secret), kiosk_error="Mã kích hoạt không đúng hoặc chưa được cấu hình.",
+                kiosk_csrf=""), 403))
+        device = secrets.token_hex(16)
+        response = kiosk_response(redirect(url_for("attendance_app"), code=303))
+        expires = str(int(datetime.now(VN_TZ).timestamp()) + KIOSK_TTL)
+        cookie = ".".join((device, expires, kiosk_digest("cookie", device, expires)))
+        response.set_cookie(KIOSK_COOKIE, cookie,
+            max_age=KIOSK_TTL, httponly=True, samesite="Strict",
+            secure=_env_clean("ATTENDANCE_KIOSK_ALLOW_INSECURE") != "1",
+            path="/attendance-app")
+        return response
+
+    @app.get("/attendance-app/data")
+    def attendance_app_data():
+        device, denied = kiosk_guard()
+        if denied:
+            return denied
+        now = datetime.now(VN_TZ)
+        slot, display, transition = kiosk_schedule(now)
+        cls = request.args.get("classroom")
+        raw_shift = request.args.get("shift")
+        manual = cls is not None or raw_shift is not None
+        if manual:
+            if cls not in MANUAL_CLASSES or raw_shift not in ("1", "2") or (cls == "weekend" and raw_shift != "1"):
+                return kiosk_response((jsonify(ok=False, message="Lớp hoặc ca không hợp lệ."), 400))
+            shift = int(raw_shift)
+            label = ("08:30 – 10:30" if cls == "weekend" else
+                     "Ca 1 · 18:00 – 19:30" if shift == 1 else "Ca 2 · 19:30 – 21:00")
+            slot = {"date": now.date().isoformat(), "classroom": cls, "shift": shift,
+                    "class_label": MANUAL_CLASSES[cls][0], "shift_label": label}
+            # Đổi thủ công chỉ cho ngày hiện tại; đến mốc lịch kế tiếp trở lại tự động.
+            midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            transition = min(transition, midnight)
+        if not slot:
+            return kiosk_response(jsonify(ok=True, blocked=True, date=now.date().isoformat(),
+                time=now.isoformat(), transition_at=transition.isoformat(),
+                classroom=display["classroom"] if display else "",
+                shift=display["shift"] if display else 1,
+                class_label=display["class_label"] if display else "—",
+                shift_label=display["shift_label"] if display else "—",
+                next_date=display["date"] if display else "",
+                students=[], present_codes=[], count=0,
+                message="Chưa đến giờ chấm công. Bảng sẽ tự mở khi bắt đầu ca."))
+        data_response = app.make_response(manual_data(kiosk_coach(device), {
+            "classroom": slot["classroom"], "shift": slot["shift"],
+            "q": request.args.get("q", ""),
+        }, kiosk_manual=manual))
+        if data_response.status_code != 200:
+            return kiosk_response(data_response)
+        data = data_response.get_json()
+        if not isinstance(data, dict) or data.get("blocked"):
+            return kiosk_response(data_response)
+        data.update(class_label=slot["class_label"], shift_label=slot["shift_label"],
+            transition_at=transition.isoformat(),
+            slot_token=kiosk_digest("slot", device, slot["date"], slot["classroom"], slot["shift"]),
+            )
+        return kiosk_response(jsonify(**data))
+
+    @app.post("/attendance-app/save")
+    def attendance_app_save():
+        device, denied = kiosk_guard()
+        if denied:
+            return denied
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return kiosk_response((jsonify(ok=False, message="Dữ liệu không hợp lệ."), 400))
+        now = datetime.now(VN_TZ)
+        cls = body.get("classroom")
+        shift = body.get("shift")
+        day = body.get("date")
+        sent = body.get("slot_token")
+        if not isinstance(cls, str) or type(shift) is not int or not isinstance(day, str) or not isinstance(sent, str):
+            return kiosk_response((jsonify(ok=False, message="Thiếu thông tin ca."), 400))
+        # Chỉ ca hợp lệ của ngày hiện tại và token đã được API cấp cho thiết bị này.
+        # Lựa chọn thủ công có thể ngoài giờ; không cho sửa ngày cũ hoặc tự tạo token.
+        valid_slot = cls in MANUAL_CLASSES and shift in (1, 2) and (cls != "weekend" or shift == 1)
+        if day != now.date().isoformat() or not valid_slot or not hmac.compare_digest(
+                sent.encode(), kiosk_digest("slot", device, day, cls, shift).encode()):
+            return kiosk_response((jsonify(ok=False, message="Ca không hợp lệ hoặc đã sang ngày mới. Bản nháp chưa được lưu."), 409))
+        return kiosk_response(manual_write(kiosk_coach(device), body, kiosk_manual=True))
+
+    @app.get("/student-portal/attendance-month")
+    def student_portal_attendance_month():
+        """Lịch cá nhân: chỉ đọc dữ liệu của mã hội viên đang đăng nhập."""
+        headers = {"Cache-Control": "no-store, private"}
+        student = require_student_login()
+        if not student:
+            return jsonify(ok=False, message="Vui lòng đăng nhập lại."), 401, headers
+        license_code = str(student.get("license") or "").strip()
+        if not license_code:
+            return jsonify(ok=False, message="Không xác định được mã hội viên."), 403, headers
+
+        now = _today()
+        year = _number(request.args.get("year"), now.year, 1900, 2199)
+        month = _number(request.args.get("month"), now.month, 1, 12)
+        last_day = calendar.monthrange(year, month)[1]
+        first, last = date(year, month, 1), date(year, month, last_day)
+        classroom = str(student.get("classroom") or "").strip()
+        schedule = {7 if d == "T7" else 8 if d == "CN" else d
+                    for d in get_classroom_day_set_web(classroom)}
+        try:
+            # Không lấy lý do nghỉ hay thông tin võ sinh khác ra trình duyệt.
+            leaves = _pages(lambda: _attendance_db().table(TABLE)
+                .select("student_license,leave_date")
+                .eq("student_license", license_code)
+                .gte("leave_date", first.isoformat()).lte("leave_date", last.isoformat())
+                .order("leave_date"))
+            leave_dates = {r["leave_date"] for r in leaves
+                           if r.get("student_license") == license_code and r.get("leave_date")}
+        except Exception as exc:
+            app.logger.warning("Student attendance calendar: %s", _attendance_error(exc))
+            return jsonify(ok=False, message="Chưa tải được lịch điểm danh. Vui lòng thử lại sau."), 503, headers
+
+        try:
+            present_dates = {r["attendance_date"] for r in present_rows(first, last, [license_code])}
+        except Exception as exc:
+            app.logger.warning("Student present calendar: %s", type(exc).__name__)
+            return jsonify(ok=False, message="Chưa tải được lịch điểm danh. Vui lòng thử lại sau."), 503, headers
+        # Mỗi ngày chỉ tính một ngày đã tập, kể cả tập nhiều ca.
+        days = []
+        for day in range(1, last_day + 1):
+            current = date(year, month, day)
+            days.append({
+                "day": day, "date": current.isoformat(),
+                "weekday": ("T2", "T3", "T4", "T5", "T6", "T7", "CN")[current.weekday()],
+                "scheduled": current.weekday() + 2 in schedule,
+                "today": current == now,
+                "status": ("present" if current.isoformat() in present_dates else "leave" if current.isoformat() in leave_dates else ""),
+            })
+        return jsonify(ok=True, month=month, year=year, current_year=now.year,
+                       classroom=classroom, fixed_schedule=bool(schedule), days=days), 200, headers
+
+    @app.get("/attendance")
+    def attendance():
+        if session.get("admin_logged_in") is not True:
+            return redirect(url_for("admin_login", next="/attendance"))
+        return render_attendance()
+
+    @app.get("/coach/attendance")
+    def coach_attendance():
+        coach = require_coach_login()
+        if not coach:
+            return redirect(url_for("coach_login"))
+        return render_attendance(coach)
+
+    def render_attendance(coach=None):
+        coach_mode = coach is not None
+        coach_classroom = get_coach_classroom_web(coach) if coach_mode else ""
+        now = _today()
+        year = _number(request.args.get("year"), now.year, 1900, 2199)
+        month = _number(request.args.get("month"), now.month, 1, 12)
+        last_day = calendar.monthrange(year, month)[1]
+        day = _number(request.args.get("day"), 0, 0, last_day)
+        q = request.args.get("q", "").strip()
+        birth_year = ""  # Bộ lọc năm sinh đã bỏ ở cả Admin và Coach.
+        gender = "" if coach_mode else request.args.get("gender", "").strip()
+        classroom = "" if coach_mode else request.args.get("classroom", "").strip()
+        error = ""
+        students = []
+        leave_map = {}
+        try:
+            if coach_mode and not coach_classroom:
+                error = "Tài khoản HLV chưa được gán lớp. Vui lòng liên hệ Admin."
+            else:
+                students = coach_scope(coach) if coach_mode else active_students()
+        except Exception:
+            app.logger.exception("Attendance: cannot load students")
+            error = "Không tải được danh sách hội viên."
+        if not error:
+            try:
+                first, last = date(year, month, 1), date(year, month, last_day)
+                allowed_codes = {s["license"] for s in students} if coach_mode else None
+                leaves = leave_rows(first, last, allowed_codes)
+                for record in leaves:
+                    if allowed_codes is None or record["student_license"] in allowed_codes:
+                        leave_map[(record["student_license"], record["leave_date"])] = record["reason"]
+            except Exception as exc:
+                error = _attendance_error(exc)
+                app.logger.warning("Attendance: cannot load time off — %s", error)
+                if coach_mode:
+                    error = "Không tải được nghỉ phép. Vui lòng liên hệ Admin."
+        present_map = {}
+        try:
+            first, last = date(year, month, 1), date(year, month, last_day)
+            # HLV xem điểm danh võ sinh thuộc lớp và các võ sinh học bù tại lớp mình.
+            records = present_rows(first, last)
+            if coach_mode:
+                own_codes = {s["license"] for s in students}
+                keys = set(manual_class_keys(coach))
+                extra_codes = {r["student_license"] for r in records if r["session_class"] in keys} - own_codes
+                if extra_codes:
+                    students.extend(s for s in active_students() if s["license"] in extra_codes)
+                records = [r for r in records if r["student_license"] in own_codes or r["session_class"] in keys]
+            for r in records:
+                key = (r["student_license"], r["attendance_date"])
+                label = MANUAL_CLASSES.get(r["session_class"], (r["session_class"], set()))[0]
+                present_map.setdefault(key, []).append(f"{label} · Ca {r['session_shift']}")
+        except Exception as exc:
+            app.logger.warning("Attendance present read: %s", type(exc).__name__)
+            error = (error + " " if error else "") + "Không tải được điểm danh. Kiểm tra bảng attendance_present."
+        needle = _norm(q)
+        visible = [s for s in students if
+                   (not needle or needle in _norm(s["name"]) or needle in _norm(s["license"]))
+                   and (not birth_year or s["birth_year"] == birth_year)
+                   and (not gender or s["gender"] == gender)
+                   and (not classroom or s["classroom"] == classroom)]
+        days = [day] if day else range(1, last_day + 1)
+        columns = [{"day": d, "key": date(year, month, d).isoformat(),
+                    "weekday": ("T2", "T3", "T4", "T5", "T6", "T7", "CN")[date(year, month, d).weekday()],
+                    "today": date(year, month, d) == now} for d in days]
+        return render_template("coach_attendance.html" if coach_mode else "attendance.html",
+            coach=coach, active_page="coach_attendance" if coach_mode else "attendance",
+            coach_class_label=("Tất cả lớp" if coach_classroom == "*" else coach_classroom or "Chưa gán lớp"),
+            students=visible, all_students=students,
+            columns=columns, leave_map=leave_map, present_map=present_map, error=error, csrf=token(coach_mode),
+            today=now.isoformat(), year=year, month=month, day=day, last_day=last_day,
+            q=q, birth_year=birth_year, gender=gender, classroom=classroom,
+            years=sorted(set(range(now.year - 5, now.year + 6)) | {year}, reverse=True),
+            birth_years=sorted({s["birth_year"] for s in students if s["birth_year"]}, reverse=True),
+            genders=sorted({s["gender"] for s in students if s["gender"]}),
+            classrooms=sorted({s["classroom"] for s in students if s["classroom"]}),
+            leave_count=sum((s["license"], c["key"]) in leave_map for s in visible for c in columns))
+
+    @app.post("/attendance/time-off")
+    def attendance_time_off():
+        denied = guard()
+        if denied:
+            return denied
+        return save_time_off()
+
+    @app.post("/coach/attendance/time-off")
+    def coach_attendance_time_off():
+        coach, denied = coach_guard()
+        if denied:
+            return denied
+        return jsonify(ok=False, message="HLV chỉ xem nghỉ phép. Vui lòng liên hệ Admin."), 403
+
+    def save_time_off(coach=None):
+        coach_mode = coach is not None
+        body = request.get_json(silent=True)
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list) or not 1 <= len(items) <= 100:
+            return jsonify(ok=False, message="Chọn từ 1 đến 100 lượt nghỉ."), 400
+        try:
+            valid_students = {s["license"] for s in (coach_scope(coach) if coach_mode else active_students())}
+            payload, seen = [], set()
+            for item in items:
+                if not isinstance(item, dict):
+                    raise ValueError("Dữ liệu nghỉ không hợp lệ.")
+                license_code = str(item.get("license") or "").strip()
+                if license_code not in valid_students:
+                    if coach_mode:
+                        return jsonify(ok=False, message="Hội viên không thuộc lớp HLV phụ trách hoặc đã ngừng hoạt động."), 403
+                    raise ValueError("Có hội viên không tồn tại hoặc đã ngừng hoạt động.")
+                leave_date = _parse_date(item.get("date"))
+                reason = item.get("reason")
+                if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
+                    raise ValueError("Lý do nghỉ phải từ 1 đến 500 ký tự.")
+                key = (license_code, leave_date)
+                if key in seen:
+                    raise ValueError("Trùng hội viên và ngày nghỉ trong danh sách.")
+                seen.add(key)
+                payload.append(dict(student_license=license_code, leave_date=leave_date.isoformat(),
+                                    reason=reason.strip(), updated_at=datetime.now(timezone.utc).isoformat(),
+                                    updated_by=("coach:" + str(coach.get("coach_code") or session.get("coach_code") or "")
+                                                if coach_mode else str(session.get("admin_id") or session.get("admin_username") or "admin"))))
+            # Một batch, khóa duy nhất trong DB bảo đảm mỗi HV/ngày chỉ có một ô P.
+            _attendance_db().table(TABLE).upsert(payload, on_conflict="student_license,leave_date").execute()
+            flash(f"Đã lưu {len(payload)} lượt nghỉ có phép.", "success")
+            return jsonify(ok=True, message="Đã lưu nghỉ phép.")
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        except Exception as exc:
+            error = _attendance_error(exc)
+            app.logger.warning("Attendance: save failed — %s", error)
+            return jsonify(ok=False, message="Không lưu được nghỉ phép. Vui lòng liên hệ Admin." if coach_mode else error), 500
+
+    @app.post("/attendance/time-off/delete")
+    def attendance_time_off_delete():
+        denied = guard()
+        if denied:
+            return denied
+        return delete_time_off()
+
+    @app.post("/coach/attendance/time-off/delete")
+    def coach_attendance_time_off_delete():
+        coach, denied = coach_guard()
+        if denied:
+            return denied
+        return jsonify(ok=False, message="HLV chỉ xem nghỉ phép. Vui lòng liên hệ Admin."), 403
+
+    def delete_time_off(coach=None):
+        coach_mode = coach is not None
+        body = request.get_json(silent=True)
+        try:
+            if not isinstance(body, dict):
+                raise ValueError("Dữ liệu không hợp lệ.")
+            license_code = str(body.get("license") or "").strip()
+            if not license_code:
+                raise ValueError("Thiếu mã hội viên.")
+            if coach_mode and license_code not in {s["license"] for s in coach_scope(coach)}:
+                return jsonify(ok=False, message="Hội viên không thuộc lớp HLV phụ trách hoặc đã ngừng hoạt động."), 403
+            leave_date = _parse_date(body.get("date"))
+            _attendance_db().table(TABLE).delete().eq("student_license", license_code).eq(
+                "leave_date", leave_date.isoformat()).execute()
+            flash("Đã hủy nghỉ phép.", "success")
+            return jsonify(ok=True)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        except Exception as exc:
+            error = _attendance_error(exc)
+            app.logger.warning("Attendance: delete failed — %s", error)
+            return jsonify(ok=False, message="Không hủy được nghỉ phép. Vui lòng liên hệ Admin." if coach_mode else error), 500
+
+    # =========================================================
+    # COACH NOTIFICATIONS - thông báo nghỉ phép của Admin
+    # =========================================================
+    NOTICE_READS = "coach_attendance_notice_reads"
+    NOTICE_COLUMNS = "id,student_license,leave_date,reason,admin_notice_at,admin_notice_version"
+
+    def notice_expiry(leave_date):
+        return _parse_date(leave_date) + timedelta(days=3)
+
+    def notice_datetime(value):
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(VN_TZ).strftime("%H:%M · %d/%m/%Y")
+        except (TypeError, ValueError):
+            return ""
+
+    def visible_notice_rows(coach, notice_id=None):
+        # Scope remains server-side, including popup/detail requests.
+        students_by_code = {s["license"]: s for s in coach_scope(coach)}
+        codes = sorted(students_by_code)
+        cutoff = (_today() - timedelta(days=3)).isoformat()
+        result = []
+        for i in range(0, len(codes), 80):
+            group = codes[i:i+80]
+            def query():
+                q = (_attendance_db().table(TABLE).select(NOTICE_COLUMNS)
+                    .in_("student_license", group).gte("leave_date", cutoff)
+                    .order("leave_date").order("id"))
+                if notice_id:
+                    q = q.eq("id", notice_id)
+                return q
+            for row in _pages(query):
+                if (row.get("student_license") in students_by_code
+                    and row.get("admin_notice_version") and row.get("admin_notice_at")
+                    and row.get("leave_date") and notice_expiry(row["leave_date"]) >= _today()):
+                    result.append(row)
+        return result, students_by_code
+
+    def read_versions(coach_code, notice_ids):
+        result = {}
+        codes = sorted(set(notice_ids))
+        for i in range(0, len(codes), 80):
+            group = codes[i:i+80]
+            rows = _pages(lambda: _attendance_db().table(NOTICE_READS)
+                .select("attendance_id,read_version")
+                .eq("coach_code", coach_code).in_("attendance_id", group)
+                .order("attendance_id"))
+            for row in rows:
+                result[str(row["attendance_id"])] = str(row["read_version"])
+        return result
+
+    def notice_summary(row, student, read, detail=False):
+        leave_date = _parse_date(row["leave_date"])
+        data = {
+            "id": str(row["id"]),
+            "name": student["name"],
+            "leave_date": leave_date.strftime("%d/%m/%Y"),
+            "expires_on": notice_expiry(row["leave_date"]).isoformat(),
+            "notice_time": notice_datetime(row.get("admin_notice_at")),
+            "notice_sort": str(row.get("admin_notice_at") or ""),
+            "read": bool(read),
+        }
+        if detail:
+            data.update(
+                license=student["license"],
+                classroom=student["classroom"],
+                timeclass=student["timeclass"],
+                reason=str(row.get("reason") or ""),
+            )
+        return data
+
+    @app.get("/coach/notifications/unread-count")
+    def coach_notification_unread_count():
+        """Only count notices the logged-in coach is entitled to see."""
+        headers = {"Cache-Control": "no-store, private"}
+        coach = require_coach_login()
+        if not coach:
+            return jsonify(ok=False), 401, headers
+        if not get_coach_classroom_web(coach):
+            return jsonify(ok=True, unread=0), 200, headers
+        try:
+            coach_code = str(coach.get("coach_code") or session.get("coach_code") or "")
+            if not coach_code:
+                return jsonify(ok=False), 403, headers
+            rows, _ = visible_notice_rows(coach)
+            versions = read_versions(coach_code, [str(r["id"]) for r in rows])
+            unread = sum(versions.get(str(r["id"])) != str(r["admin_notice_version"]) for r in rows)
+            return jsonify(ok=True, unread=unread), 200, headers
+        except Exception as exc:
+            app.logger.warning("Coach notification count: %s", _attendance_error(exc))
+            return jsonify(ok=False), 500, headers
+
+    @app.get("/coach/notifications")
+    def coach_notifications():
+        coach = require_coach_login()
+        if not coach:
+            return redirect(url_for("coach_login"))
+        notices = []
+        error = ""
+        classroom = get_coach_classroom_web(coach)
+        if not classroom:
+            error = "Tài khoản HLV chưa được gán lớp. Vui lòng liên hệ Admin."
+        else:
+            try:
+                rows, students = visible_notice_rows(coach)
+                versions = read_versions(str(coach.get("coach_code") or session.get("coach_code") or ""),
+                                         [str(r["id"]) for r in rows])
+                for row in rows:
+                    seen = versions.get(str(row["id"])) == str(row["admin_notice_version"])
+                    notices.append(notice_summary(row, students[row["student_license"]], seen))
+                # Mới nhất trong từng nhóm, chưa đọc luôn nằm trên đã đọc.
+                notices.sort(key=lambda n: n["notice_sort"], reverse=True)
+                notices.sort(key=lambda n: n["read"])
+            except Exception as exc:
+                app.logger.warning("Coach notifications: %s", _attendance_error(exc))
+                error = "Không tải được thông báo nghỉ phép. Kiểm tra migration coach_notifications.sql hoặc liên hệ Admin."
+        return render_template("coach_notifications.html", coach=coach,
+                active_page="coach_notifications", notices=notices, error=error, csrf=token(coach_mode=True))
+
+    @app.post("/coach/notifications/<notice_id>/read")
+    def coach_notification_read(notice_id):
+        coach, denied = coach_guard()
+        if denied:
+            return denied
+        try:
+            notice_id = str(uuid.UUID(notice_id))
+        except (ValueError, TypeError, AttributeError):
+            return jsonify(ok=False, message="Thông báo không hợp lệ."), 404
+        try:
+            rows, students = visible_notice_rows(coach, notice_id)
+            if not rows:
+                return jsonify(ok=False, message="Thông báo đã hết hạn, đã hủy hoặc không thuộc lớp phụ trách."), 404
+            row = rows[0]
+            coach_code = str(coach.get("coach_code") or session.get("coach_code") or "")
+            if not coach_code:
+                return jsonify(ok=False, message="Không xác định được mã HLV."), 403
+            _attendance_db().table(NOTICE_READS).upsert({
+                "coach_code": coach_code,
+                "attendance_id": notice_id,
+                "read_version": str(row["admin_notice_version"]),
+                "read_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="coach_code,attendance_id").execute()
+            detail = notice_summary(row, students[row["student_license"]], True, detail=True)
+            return jsonify(ok=True, notice=detail)
+        except Exception as exc:
+            app.logger.warning("Coach notification read: %s", _attendance_error(exc))
+            return jsonify(ok=False, message="Không mở được thông báo. Vui lòng tải lại hoặc liên hệ Admin."), 500
+
+
+register_attendance(app, supabase, is_active)
+
 
 if __name__ == '__main__':
     app.run(

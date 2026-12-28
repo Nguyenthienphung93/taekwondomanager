@@ -1,0 +1,177 @@
+{% extends 'coach_portal_base.html' %}
+{% block title %}Thông báo · HLV Portal{% endblock %}
+{% block coach_content %}
+<style>
+.portal-body.cn-layout{min-height:calc(100vh - var(--student-master-header-h,120px))!important;min-height:calc(100dvh - var(--student-master-header-h,120px))!important}
+.cn-layout .portal-main{height:calc(100vh - var(--student-master-header-h,120px));height:calc(100dvh - var(--student-master-header-h,120px));min-height:0;overflow:hidden}
+.cn-layout .portal-content{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.cn-page{color:#17243a;min-width:0;min-height:0;flex:1;display:flex;flex-direction:column}
+.cn-title,.cn-error,.cn-status{flex-shrink:0}
+.cn-page *{box-sizing:border-box}
+.cn-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 15px;flex-wrap:wrap}
+.cn-title h2{font-size:27px;margin:0;color:#0c1729;font-weight:800}
+.cn-refresh{display:inline-flex;align-items:center;gap:8px;border:1px solid #d4dfed;border-radius:9px;background:white;color:#16468a;font:inherit;font-size:13px;font-weight:750;padding:10px 14px;cursor:pointer}
+.cn-refresh:hover{background:#edf5ff}
+.cn-error{margin-bottom:12px;padding:12px;border-radius:8px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa}
+.cn-inbox{display:grid;grid-template-columns:minmax(280px,35%) minmax(0,1fr);min-height:0;flex:1;grid-template-rows:minmax(0,1fr);background:white;border:1px solid #dce4ef;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px #0f172a08}
+.cn-sidebar{min-height:0;min-width:0;display:flex;flex-direction:column;border-right:1px solid #e2e8f0;overflow:hidden}
+.cn-heading{flex-shrink:0;padding:18px 17px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#17365c;font-size:15px;font-weight:800}
+.cn-count{border-radius:20px;background:#e0edff;color:#1d4ed8;padding:5px 10px;font-size:11px;font-weight:750;white-space:nowrap}
+.cn-list{overflow-y:auto;overflow-x:hidden;flex:1;min-height:0}
+.cn-list,.cn-detail{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain;touch-action:pan-y}
+.cn-list::-webkit-scrollbar,.cn-detail::-webkit-scrollbar{display:none;width:0;height:0}
+.cn-message{display:grid;grid-template-columns:9px minmax(0,1fr);gap:11px;width:100%;text-align:left;align-items:start;padding:16px 15px;border:0;border-bottom:1px solid #edf1f6;background:white;color:#142b4d;cursor:pointer;font:inherit}
+.cn-message:hover{background:#f1f6ff}
+.cn-message.cn-unread{background:#f1f7ff}
+.cn-message.cn-selected{background:#e1eeff;box-shadow:inset 4px 0 #2563eb}
+.cn-dot{margin-top:6px;width:8px;height:8px;border-radius:50%;background:#2563eb}
+.cn-message:not(.cn-unread) .cn-dot{background:#cbd5e1}
+.cn-subject{font-size:14px;font-weight:800;overflow-wrap:anywhere}
+.cn-message:not(.cn-unread) .cn-subject{font-weight:600;color:#64748b}
+.cn-preview{font-size:12px;color:#56677e;margin:6px 0 0}
+.cn-time{font-size:11px;color:#8491a3;margin:5px 0 0}
+.cn-detail{padding:30px;overflow-y:auto;overflow-x:hidden;min-width:0;min-height:0}
+.cn-empty{height:100%;min-height:150px;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:11px;color:#64748b;padding:25px;font-size:14px}
+.cn-empty i{font-size:38px;color:#b6c6dd}
+.cn-detail h3{margin:0 0 8px;font-size:23px;color:#17365c;overflow-wrap:anywhere}
+.cn-detail-date{color:#64748b;font-size:12px;margin-bottom:24px}
+.cn-pill{display:inline-flex;gap:7px;align-items:center;background:#fff1dd;color:#aa4d0e;font-weight:750;padding:7px 11px;border-radius:6px;font-size:12px;margin-bottom:14px}
+.cn-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;margin:0;border:1px solid #e3eaf3;border-radius:12px;padding:20px;background:#f8fafc}
+.cn-fields dt{font-size:12px;color:#64748b;font-weight:700;margin:0 0 5px}
+.cn-fields dd{font-size:15px;color:#20344c;font-weight:700;margin:0;overflow-wrap:anywhere}
+.cn-reason{grid-column:1/-1}
+.cn-fields .cn-reason dd{white-space:pre-wrap;font-weight:500;line-height:1.6}
+.cn-expiry{font-size:12px;color:#64748b;margin-top:17px}
+.cn-status{font-size:13px;color:#b91c1c;margin:10px 0 0}.cn-status:empty{display:none}
+@media(max-width:800px){.cn-inbox{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40%) minmax(0,1fr)}.cn-sidebar{border-right:0;border-bottom:1px solid #e2e8f0}.cn-detail{padding:20px}.cn-fields{gap:15px;padding:15px}.cn-detail h3{font-size:20px}}
+@media(max-width:760px){
+    .portal-body.cn-layout,.portal-body.cn-layout.sidebar-collapsed{grid-template-columns:minmax(0,1fr)!important}
+    .cn-layout .portal-sidebar{position:fixed;left:0;top:0;width:min(300px,85vw);transform:translateX(-110%);transition:transform .2s ease;z-index:100}
+    .cn-layout.mobile-sidebar-open .portal-sidebar{transform:translateX(0)}
+    .cn-layout .portal-content{padding:12px}
+}
+@media(max-width:420px){.cn-fields{grid-template-columns:1fr}.cn-title h2{font-size:23px}}
+</style>
+<div class="cn-page">
+  <div class="cn-title">
+    <h2><i class="fa-solid fa-bell" style="color:#163d77;margin-right:6px"></i>Thông báo</h2>
+    <button type="button" class="cn-refresh" id="cnRefresh"><i class="fa-solid fa-rotate"></i> Làm mới</button>
+  </div>
+  {% if error %}<div class="cn-error" role="alert">{{ error }}</div>{% endif %}
+  <div class="cn-inbox">
+    <section class="cn-sidebar" aria-label="Danh sách thông báo">
+      <div class="cn-heading">Hộp thư <span class="cn-count" id="cnCount"></span></div>
+      <div class="cn-list" id="cnList" tabindex="0" aria-label="Danh sách thư, có thể cuộn"></div>
+    </section>
+    <section id="cnDetail" class="cn-detail" aria-label="Nội dung thông báo" aria-live="polite" tabindex="0"></section>
+  </div>
+  <div id="cnStatus" class="cn-status" role="alert"></div>
+</div>
+<script>
+(function(){
+  'use strict';
+  let notices = {{ notices|tojson }};
+  const csrf = {{ csrf|tojson }};
+  const endpoint = {{ url_for('coach_notification_read', notice_id='__NOTICE_ID__')|tojson }};
+  const list = document.getElementById('cnList'), detail = document.getElementById('cnDetail');
+  const count = document.getElementById('cnCount'), status = document.getElementById('cnStatus');
+  let selected = null, sequence = 0, lastUnread = null;
+  const el = (tag, cls, value) => {
+    const node = document.createElement(tag);
+    if(cls) node.className = cls;
+    if(value != null) node.textContent = value;
+    return node;
+  };
+  function empty(parent, icon, message){
+    const wrap=el('div','cn-empty'); const symbol=el('i',icon);
+    symbol.setAttribute('aria-hidden','true'); wrap.append(symbol,el('div','',message));
+    parent.replaceChildren(wrap);
+  }
+  function resetDetail(){
+    empty(detail,'fa-solid fa-envelope-open','Chọn một thông báo để xem nội dung.');
+  }
+  function renderList(){
+    notices.sort((a,b)=>Number(a.read)-Number(b.read)||b.notice_sort.localeCompare(a.notice_sort));
+    const unread=notices.filter(n=>!n.read).length;
+    count.textContent=unread+' chưa đọc · '+notices.length;
+    if(lastUnread!==unread){
+      lastUnread=unread;
+      document.dispatchEvent(new CustomEvent('coach-notice-count',{detail:{unread}}));
+    }
+    const previousScroll=list.scrollTop;
+    list.replaceChildren();
+    if(!notices.length){empty(list,'fa-regular fa-bell-slash','Chưa có thông báo nghỉ phép.');return;}
+    const fragment=document.createDocumentFragment();
+    notices.forEach(n=>{
+      const button=el('button','cn-message'+(!n.read?' cn-unread':'')+(selected===n.id?' cn-selected':''));
+      button.type='button'; button.setAttribute('aria-pressed',String(selected===n.id));
+      const dot=el('span','cn-dot');dot.setAttribute('aria-hidden','true');
+      const body=el('div');
+      body.append(el('div','cn-subject',n.name+' xin nghỉ phép'),
+                  el('div','cn-preview','Ngày nghỉ: '+n.leave_date),
+                  el('div','cn-time',n.notice_time));
+      button.append(dot,body);
+      button.addEventListener('click',()=>openNotice(n.id));
+      fragment.append(button);
+    });
+    list.append(fragment);list.scrollTop=previousScroll;
+  }
+  function vnDay(){
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const get=k=>parts.find(p=>p.type===k).value;
+    return get('year')+'-'+get('month')+'-'+get('day');
+  }
+  function displayDate(iso){return iso.split('-').reverse().join('/');}
+  function cleanExpired(){
+    const today=vnDay();
+    const before=notices.length;
+    notices=notices.filter(n=>n.expires_on>=today);
+    if(selected&&!notices.some(n=>n.id===selected)){selected=null;sequence++;resetDetail();}
+    if(before!==notices.length)renderList();
+  }
+  function showDetail(n){
+    const pill=el('div','cn-pill','Nghỉ có phép');
+    const title=el('h3','',n.name+' xin nghỉ phép');
+    const stamp=el('div','cn-detail-date','Admin ghi nhận: '+(n.notice_time||'Không rõ'));
+    const fields=el('dl','cn-fields');
+    const add=(label,value,cls)=>{
+      const block=el('div',cls);
+      block.append(el('dt','',label),el('dd','',value||'—'));fields.append(block);
+    };
+    add('Họ và tên',n.name);add('Mã HV',n.license);
+    add('Lớp',n.classroom);add('Ca học',n.timeclass);
+    add('Ngày nghỉ',n.leave_date);add('Trạng thái','Có phép');
+    add('Lý do nghỉ',n.reason||'Không ghi lý do','cn-reason');
+    detail.scrollTop=0;
+    detail.replaceChildren(pill,title,stamp,fields,el('div','cn-expiry','Hiển thị đến hết ngày '+displayDate(n.expires_on)+'.'));
+  }
+  async function openNotice(id){
+    cleanExpired();
+    if(!notices.some(n=>n.id===id))return;
+    selected=id;const current=++sequence;status.textContent='';
+    renderList();empty(detail,'fa-solid fa-spinner fa-spin','Đang tải thông báo…');
+    try{
+      const response=await fetch(endpoint.replace('__NOTICE_ID__',encodeURIComponent(id)),{
+        method:'POST',credentials:'same-origin',headers:{'X-Attendance-CSRF':csrf,'Accept':'application/json'}
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok){
+        if(response.status===404){notices=notices.filter(n=>n.id!==id);renderList();}
+        throw new Error(data.message||'Không thể mở thông báo.');
+      }
+      notices=notices.map(n=>n.id===id?{...n,read:true}:n);
+      cleanExpired();renderList();
+      if(current!==sequence)return;
+      showDetail(data.notice);
+
+    }catch(err){
+      if(current===sequence){status.textContent=err.message||'Không thể mở thông báo.';selected=null;resetDetail();renderList();}
+    }
+  }
+  document.getElementById('cnRefresh').addEventListener('click',()=>location.reload());
+  resetDetail();cleanExpired();renderList();
+  setInterval(cleanExpired,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)cleanExpired();});
+})();
+</script>
+{% endblock %}

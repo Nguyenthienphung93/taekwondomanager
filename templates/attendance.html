@@ -1,0 +1,374 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+.att-page{color:#1e293b;min-width:0;font-size:14px}
+.att-page *,.att-dialog *{box-sizing:border-box}
+.att-page h2{margin:0 0 16px;font-size:24px;color:#172554}
+.att-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;background:#fff;border:1px solid #dce3ed;border-radius:12px;padding:14px;margin:0 0 12px}
+.att-field{display:flex;flex-direction:column;gap:5px;min-width:76px}
+.att-field label,.att-dialog label{font-size:12px;font-weight:700;color:#475569}
+.att-page input,.att-page select,.att-dialog input,.att-dialog select,.att-dialog textarea{width:100%;min-height:38px;border:1px solid #cbd5e1;border-radius:7px;padding:8px 10px;background:#fff;color:#1e293b;font:inherit}
+.att-search{flex:1;min-width:190px}
+.att-btn{border:0;border-radius:8px;padding:10px 15px;min-height:38px;background:#2563eb;color:white;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+.att-btn:hover{filter:brightness(.95)}
+.att-btn:disabled{opacity:.5;cursor:not-allowed}.att-dialog [hidden]{display:none!important}
+.att-btn-neutral{background:#e2e8f0;color:#334155}.att-btn-off{background:#ea580c}.att-btn-danger{background:#fee2e2;color:#b91c1c}
+.att-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0;color:#475569}
+.att-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.att-p,.att-check{display:inline-grid;place-items:center;height:27px;min-width:27px;border-radius:6px;border:0;font-size:13px;font-weight:800}
+.att-p{background:#ffedd5;color:#c2410c;cursor:pointer}.att-check{background:#dcfce7;color:#15803d}
+.att-grid{max-width:100%;overflow:auto;max-height:70vh;border:1px solid #d8e2ec;border-radius:10px;background:#fff;isolation:isolate}
+.att-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;table-layout:fixed;font-size:13px;margin:0}
+.att-table th,.att-table td{border-bottom:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:7px 9px;text-align:center;height:42px;white-space:nowrap}
+.att-table th{position:sticky;top:0;z-index:2;background:#eaf1ff;color:#1e3a8a;font-weight:800}
+.att-table td{background:#fff}.att-table tr:nth-child(even) td{background:#f8fafc}
+.att-table .att-code{width:165px;min-width:165px;max-width:165px;position:sticky;left:0;z-index:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.att-table .att-name{width:225px;min-width:225px;max-width:225px;position:sticky;left:165px;z-index:1;text-align:left;overflow:hidden;text-overflow:ellipsis;box-shadow:3px 0 5px #0f172a14}
+.att-table th.att-code,.att-table th.att-name{z-index:3}
+.att-table .att-birth{min-width:105px}.att-table .att-gender{min-width:80px}
+.att-table .att-day{width:43px;min-width:43px;padding:5px 3px}
+.att-day .att-check,.att-day .att-p{vertical-align:middle}.att-day .att-check:has(+ .att-p),.att-day .att-check + .att-p{min-width:18px;width:18px;height:23px;font-size:11px}.att-table .att-day small{display:block;font-size:10px;font-weight:500;color:#64748b}
+.att-table .att-today{background:#dbeafe}
+.att-alert{background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:12px;color:#9a3412;margin-bottom:12px}
+.att-dialog{border:1px solid #dbe3ed;border-radius:16px;max-width:min(900px,94vw);width:900px;max-height:90vh;padding:0;background:#fff;color:#1e293b;box-shadow:0 20px 80px #0f172a40;font-size:14px}
+.att-dialog::backdrop{background:#0f172a80}
+.att-dialog-head,.att-dialog-foot{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;gap:12px;border-bottom:1px solid #e2e8f0}
+.att-dialog-head h3{margin:0;font-size:20px;color:#172554}
+.att-dialog-foot{border-top:1px solid #e2e8f0;border-bottom:0;justify-content:flex-end}
+.att-dialog-body{padding:16px 20px}
+.att-dialog-top{display:grid;grid-template-columns:1fr 190px;gap:12px;align-items:end}
+.att-picker{position:relative;min-width:0}
+.att-find-wrap{position:relative;display:flex;align-items:center}
+.att-find-wrap input{padding-right:40px}
+.att-find-toggle{position:absolute;right:1px;top:1px;bottom:1px;width:38px;padding:0;border:0;border-radius:0 7px 7px 0;background:#f1f5f9;color:#475569;cursor:pointer;font-size:13px}
+.att-find-toggle[aria-expanded="true"] i{transform:rotate(180deg)}
+.att-results{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:5;background:#fff;border:1px solid #cbd5e1;border-radius:8px;max-height:210px;overflow:auto;box-shadow:0 9px 24px #0f172a26}
+.att-dialog.att-dropdown-open .att-dialog-body{min-height:285px}
+.att-dialog .att-btn-red-icon{background:#fee2e2;color:#dc2626;min-width:38px;width:38px;padding:0;border:1px solid #fecaca;font-size:16px}
+.att-dialog .att-btn-red-icon:hover{background:#fecaca;color:#b91c1c}
+.att-date-wrap{position:relative;min-width:0;width:100%}
+.att-dialog .att-date-wrap input.att-date-text{padding-right:38px;font-variant-numeric:tabular-nums}
+.att-dialog .att-date-wrap input.att-native-date{position:absolute;right:0;top:0;width:38px;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;z-index:2}
+.att-date-wrap .att-calendar-icon{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#334155;pointer-events:none;font-size:14px}
+.att-date-wrap .att-native-date::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+.att-date-wrap input[aria-invalid="true"]{border-color:#dc2626}
+.att-date-wrap:focus-within .att-calendar-icon{color:#2563eb}
+.att-result{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-bottom:1px solid #e2e8f0;background:white;padding:10px 12px;text-align:left;color:#1e293b;cursor:pointer;font:inherit}
+.att-result:hover{background:#eff6ff}.att-result span{color:#64748b;font-size:12px}
+.att-muted{color:#64748b;font-size:12px}.att-entry{display:grid;grid-template-columns:1.2fr 155px 1.5fr auto;gap:9px;align-items:center;padding:10px 0;border-bottom:1px solid #e2e8f0}
+.att-entry textarea{resize:vertical;min-height:40px;max-height:110px}.att-entry strong{display:block;font-size:13px}.att-empty{padding:16px;text-align:center;color:#64748b}
+.att-dialog-error{color:#b91c1c;font-size:13px;margin:10px 0;white-space:pre-line}
+@media(max-width:720px){.att-table .att-code,.att-table .att-name{position:static;box-shadow:none}.att-table th.att-code,.att-table th.att-name{position:sticky;top:0;left:auto;z-index:2}.att-filters{gap:8px}.att-dialog-top{grid-template-columns:1fr}.att-entry{grid-template-columns:1fr 1fr}.att-entry textarea{grid-column:1/-1}.att-dialog-head,.att-dialog-body,.att-dialog-foot{padding:12px}.att-search{min-width:145px}}
+/* Chuột trái kéo bảng theo chiều ngang và dọc. */
+.att-grid{cursor:grab;overscroll-behavior:contain}
+.att-grid.att-dragging,.att-grid.att-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.att-grid:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+</style>
+<section class="att-page">
+  <h2><i class="fa-solid fa-calendar-check"></i> Attendance</h2>
+  <form method="get" action="{{ url_for('attendance') }}" class="att-filters" id="attFilters">
+    <div class="att-field"><label for="attDay">Ngày</label><select name="day" id="attDay"><option value="0">Tất cả</option>{% for n in range(1,last_day+1) %}<option value="{{ n }}" {% if n == day %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="att-field"><label for="attMonth">Tháng</label><select name="month" id="attMonth">{% for n in range(1,13) %}<option value="{{ n }}" {% if n == month %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="att-field"><label for="attYear">Năm</label><select name="year" id="attYear">{% for n in years %}<option value="{{ n }}" {% if n == year %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="att-field att-search"><label for="attQuery">Tìm hội viên</label><input name="q" id="attQuery" value="{{ q }}" placeholder="Họ tên / Mã HV"></div>
+    <div class="att-field"><label for="attGender">Giới tính</label><select name="gender" id="attGender"><option value="">Tất cả</option>{% for g in genders %}<option {% if g == gender %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></div>
+    <div class="att-field"><label for="attClass">Lớp</label><select name="classroom" id="attClass"><option value="">Tất cả</option>{% for c in classrooms %}<option {% if c == classroom %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <button class="att-btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Lọc</button>
+    <a class="att-btn att-btn-neutral" href="{{ url_for('attendance') }}">Đặt lại</a>
+    <button class="att-btn att-btn-off" id="attOpen" type="button" {% if error %}disabled{% endif %}><i class="fa-regular fa-calendar-minus"></i> Time off</button>
+  </form>
+  {% if error %}<div class="att-alert" role="alert">{{ error }}</div>{% endif %}
+  <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span>Ô trống: chưa ghi nhận</span></div></div>
+  <div class="att-grid" tabindex="0" aria-label="Bảng điểm danh, giữ chuột trái và kéo để cuộn">
+    <table class="att-table">
+      <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for c in columns %}<th class="att-day {% if c.today %}att-today{% endif %}">{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for s in students %}
+        <tr><td class="att-code" title="{{ s.license }}">{{ s.license }}</td><td class="att-name" title="{{ s.name }}">{{ s.name }}</td><td>{{ s.birthdate }}</td><td>{{ s.gender }}</td>
+        {% for c in columns %}{% set key = (s.license,c.key) %}
+          <td class="att-day {% if c.today %}att-today{% endif %}">
+          {% if key in present_map %}<span class="att-check" title="{{ present_map[key]|join('; ') }}" aria-label="Có mặt">✓</span>{% endif %}
+          {% if key in leave_map %}<button type="button" class="att-p att-edit" data-license="{{ s.license }}" data-date="{{ c.key }}" data-reason="{{ leave_map[key] }}" title="{{ leave_map[key] }}" aria-label="Xem hoặc sửa nghỉ phép {{ s.name }} ngày {{ c.key }}">P</button>{% endif %}
+          
+          </td>
+        {% endfor %}</tr>
+      {% else %}<tr><td colspan="{{ 4+columns|length }}" class="att-empty">Không có hội viên phù hợp.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog class="att-dialog" id="attDialog" aria-labelledby="attDialogTitle">
+  <div class="att-dialog-head"><div><h3 id="attDialogTitle">Time off · Nghỉ có phép</h3><span class="att-muted" id="attNow"></span></div><button type="button" class="att-btn att-btn-red-icon" id="attClose" aria-label="Đóng" title="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+  <div class="att-dialog-body">
+    <div class="att-dialog-top">
+      <div class="att-field att-picker" id="attPicker">
+        <label for="attFind">Tìm hội viên đang hoạt động</label>
+        <div class="att-find-wrap">
+          <input id="attFind" autocomplete="off" placeholder="Nhập họ tên / mã HV" aria-controls="attResults" aria-expanded="false">
+          <button type="button" id="attFindToggle" class="att-find-toggle" title="Mở danh sách hội viên" aria-label="Mở hoặc đóng danh sách hội viên" aria-controls="attResults" aria-expanded="false"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+        </div>
+        <div id="attResults" class="att-results" role="group" aria-label="Kết quả tìm hội viên" hidden></div>
+      </div>
+      <div class="att-field"><label for="attDefaultDate">Ngày nghỉ mặc định</label><div id="attDefaultDateHost"></div></div>
+    </div>
+    <strong>Danh sách xin nghỉ (<span id="attCount">0</span>)</strong>
+    <div class="att-muted">Chọn hội viên ở trên, sau đó chỉnh ngày và lý do riêng cho từng lượt. Nếu cùng hội viên/ngày đã có phép, lý do sẽ được cập nhật.</div>
+    <div id="attSelected"></div>
+    <div id="attError" class="att-dialog-error" role="alert"></div>
+  </div>
+  <div class="att-dialog-foot"><button type="button" id="attDelete" class="att-btn att-btn-danger" hidden>Hủy nghỉ phép</button><button type="button" id="attCancel" class="att-btn att-btn-neutral">Đóng</button><button type="button" class="att-btn att-btn-off" id="attSave">OK · Lưu</button></div>
+</dialog>
+<script>
+(() => {
+  const students = {{ all_students|tojson }};
+  const csrf = {{ csrf|tojson }};
+  const today = {{ today|tojson }};
+  const saveUrl = {{ url_for('attendance_time_off')|tojson }};
+  const deleteUrl = {{ url_for('attendance_time_off_delete')|tojson }};
+  const $ = id => document.getElementById(id);
+  const dialog = $('attDialog');
+  const selected = $('attSelected');
+  const chosen = [];
+  let editing = null, saving = false, dropdownOpen = false;
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim();
+  function elem(tag, text, cls) {
+    const el = document.createElement(tag);
+    if(text !== undefined) el.textContent = text;
+    if(cls) el.className = cls;
+    return el;
+  }
+  function error(message='') { $('attError').textContent = message; }
+
+  // Hiển thị theo DD/MM/YYYY ở mọi locale; gửi YYYY-MM-DD về Flask.
+  function displayDate(iso) {
+    const parts = String(iso || '').split('-');
+    return parts.length === 3 ? parts[2]+'/'+parts[1]+'/'+parts[0] : '';
+  }
+  function parseDateVN(value) {
+    const m = String(value || '').trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (!m) return '';
+    const d=Number(m[1]), mo=Number(m[2]), y=Number(m[3]);
+    if(y<1900||y>2199||mo<1||mo>12||d<1||d>new Date(Date.UTC(y,mo,0)).getUTCDate())return '';
+    return String(y)+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
+  function dateControl(initial, label, onChange=()=>{}, id='', rawText) {
+    const wrap=elem('div',undefined,'att-date-wrap');
+    const text=elem('input',undefined,'att-date-text');
+    text.type='text';text.placeholder='dd/mm/yyyy';text.autocomplete='off';
+    text.maxLength=10;text.required=true;text.setAttribute('aria-label',label);
+    if(id)text.id=id;
+    const native=elem('input',undefined,'att-native-date');
+    native.type='date';native.min='1900-01-01';native.max='2199-12-31';
+    native.setAttribute('aria-label','Mở lịch · '+label);
+    const icon=elem('i',undefined,'fa-regular fa-calendar att-calendar-icon');icon.setAttribute('aria-hidden','true');
+    wrap.append(text,icon,native);
+    let iso='';
+    function set(value,raw) {
+      text.value=raw===undefined?displayDate(value):raw;
+      iso=parseDateVN(text.value);
+      native.value=iso;
+      text.setAttribute('aria-invalid',String(Boolean(text.value&&!iso)));
+      onChange(iso,text.value);
+    }
+    text.addEventListener('input',()=>set('',text.value));
+    text.addEventListener('blur',()=>{if(iso)set(iso);});
+    native.addEventListener('change',()=>set(native.value));
+    native.addEventListener('click',()=>{
+      if(typeof native.showPicker==='function')try{native.showPicker();}catch(e){}
+    });
+    set(initial,rawText);
+    return {wrap,set,get value(){return iso;}};
+  }
+  const defaultDate=dateControl(today,'Ngày nghỉ mặc định',()=>{},'attDefaultDate');
+  $('attDefaultDateHost').append(defaultDate.wrap);
+
+  function setDropdown(value) {
+    dropdownOpen=Boolean(value)&&!saving;
+    $('attResults').hidden=!dropdownOpen;
+    $('attFind').setAttribute('aria-expanded',String(dropdownOpen));
+    $('attFindToggle').setAttribute('aria-expanded',String(dropdownOpen));
+    dialog.classList.toggle('att-dropdown-open',dropdownOpen);
+    if(dropdownOpen)results();
+  }
+  function now() {
+    const dt=new Date(), zone='Asia/Ho_Chi_Minh';
+    const t=new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:zone}).format(dt);
+    const parts=new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',weekday:'long',timeZone:zone}).formatToParts(dt);
+    const get=type=>parts.find(p=>p.type===type)?.value||'';
+    $('attNow').textContent=t+' · '+get('weekday')+', '+get('day')+'/'+get('month')+'/'+get('year');
+  }
+  let timer = null;
+  function results() {
+    if(!dropdownOpen)return;
+    const q = norm($('attFind').value), host = $('attResults');
+    host.replaceChildren();
+    const matches = students.filter(s => !q || norm(s.name).includes(q) || norm(s.license).includes(q));
+    for (const s of matches.slice(0,30)) {
+      const b = elem('button',undefined,'att-result'); b.type='button';
+      b.append(elem('strong',s.name),elem('span',s.license+' · '+s.birthdate));
+      b.addEventListener('click',()=> {
+        const d=defaultDate.value;
+        if (!d) {setDropdown(false);return error('Nhập ngày nghỉ hợp lệ theo dd/mm/yyyy.');}
+        if(chosen.some(r => r.license===s.license && r.date===d)) return error('Hội viên đã có trong danh sách ngày này.');
+        if(chosen.length>=100) return error('Tối đa 100 lượt mỗi lần lưu.');
+        chosen.push({license:s.license,name:s.name,date:d,reason:''});
+        draw(); error(); $('attFind').value=''; setDropdown(false);
+      });host.append(b);
+    }
+    if (!matches.length) host.append(elem('div','Không tìm thấy hội viên.','att-empty'));
+    else if(matches.length>30) host.append(elem('div','Hiển thị 30 kết quả đầu. Nhập tên hoặc mã để tìm thêm.','att-empty'));
+  }
+  function draw() {
+    selected.replaceChildren(); $('attCount').textContent=chosen.length;
+    if (!chosen.length) selected.append(elem('div','Chưa chọn hội viên.','att-empty'));
+    chosen.forEach((item,index)=>{
+      const row=elem('div',undefined,'att-entry');
+      const info=elem('div');info.append(elem('strong',item.name),elem('span',item.license,'att-muted'));
+      const dt=dateControl(item.date,'Ngày nghỉ '+item.name,(iso,raw)=>{item.date=iso;item.dateText=raw;},'',item.dateText);
+      const reason=elem('textarea');reason.rows=1;reason.maxLength=500;reason.placeholder='Lý do nghỉ';reason.value=item.reason;reason.setAttribute('aria-label','Lý do nghỉ '+item.name);
+      reason.addEventListener('input',()=>item.reason=reason.value);
+      const btn=elem('button',undefined,'att-btn att-btn-red-icon');btn.type='button';btn.title='Bỏ hội viên';btn.setAttribute('aria-label','Bỏ '+item.name);
+      const trash=elem('i',undefined,'fa-solid fa-trash-can');trash.setAttribute('aria-hidden','true');btn.append(trash);
+      btn.addEventListener('click',()=>{chosen.splice(index,1);draw();});
+      row.append(info,dt.wrap,reason,btn);selected.append(row);
+    });
+    $('attSave').disabled=saving||!chosen.length;
+  }
+  function open(item=null) {
+    chosen.length=0;editing=item;error();$('attFind').value='';
+    defaultDate.set(item?.date||today);setDropdown(false);
+    if(item){ const s=students.find(x=>x.license===item.license); if(s) chosen.push({...item,name:s.name}); }
+    $('attDelete').hidden=!item;
+    draw();now();dialog.showModal();timer=setInterval(now,1000);
+  }
+  function close(){if(!saving)dialog.close();}
+  dialog.addEventListener('close',()=>{setDropdown(false);clearInterval(timer);timer=null;});
+  dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+  $('attOpen').addEventListener('click',()=>open());
+  $('attClose').addEventListener('click',close);$('attCancel').addEventListener('click',close);
+  $('attFind').addEventListener('click',()=>setDropdown(true));
+  $('attFind').addEventListener('input',()=>setDropdown(true));
+  $('attFindToggle').addEventListener('click',()=>setDropdown(!dropdownOpen));
+  $('attPicker').addEventListener('focusout',e=>{if(e.relatedTarget&&!$('attPicker').contains(e.relatedTarget))setDropdown(false);});
+  dialog.addEventListener('pointerdown',e=>{if(!$('attPicker').contains(e.target))setDropdown(false);});
+  $('attPicker').addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&dropdownOpen){e.preventDefault();e.stopPropagation();setDropdown(false);$('attFind').focus();}
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      if(!dropdownOpen)setDropdown(true);
+      const options=[...$('attResults').querySelectorAll('.att-result')];
+      if(!options.length)return;
+      const index=options.indexOf(document.activeElement);
+      const next=index<0?(e.key==='ArrowUp'?options.length-1:0):Math.max(0,Math.min(options.length-1,index+(e.key==='ArrowDown'?1:-1)));
+      options[next].focus();
+    }
+  });
+  document.querySelectorAll('.att-edit').forEach(b=>b.addEventListener('click',()=>open({license:b.dataset.license,date:b.dataset.date,reason:b.dataset.reason})));
+  function busy(value){saving=value;if(value)setDropdown(false);for(const el of dialog.querySelectorAll('input,textarea,button'))el.disabled=value;$('attSave').disabled=value||!chosen.length;}
+  async function post(url,body){
+    const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Attendance-CSRF':csrf},body:JSON.stringify(body)});
+    const type=response.headers.get('Content-Type')||'';
+    if(!type.includes('application/json'))throw new Error('Phiên làm việc đã hết hoặc máy chủ lỗi. Hãy tải lại trang.');
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.message||'Thao tác thất bại.');
+    return data;
+  }
+  $('attSave').addEventListener('click',async()=>{
+    if(saving||!chosen.length)return;
+    const items=chosen.map(r=>({license:r.license,date:r.date,reason:r.reason.trim()}));
+    if(items.some(r=>!r.date||!r.reason))return error('Vui lòng nhập ngày nghỉ hợp lệ (dd/mm/yyyy) và lý do cho từng hội viên.');
+    if(new Set(items.map(r=>r.license+'|'+r.date)).size!==items.length)return error('Danh sách có ngày nghỉ bị trùng.');
+    // Sửa ngày tạo bản ghi mới; không âm thầm xóa lịch cũ.
+    if(editing && !items.some(r=>r.license===editing.license&&r.date===editing.date)
+       && !window.confirm('Ngày nghỉ cũ vẫn được giữ. Bạn muốn lưu thêm ngày mới?'))return;
+    busy(true);error();
+    try{
+      await post(saveUrl,{items});
+      const url=new URL(window.location.href), first=items[0].date.split('-');
+      url.searchParams.set('year',String(Number(first[0])));url.searchParams.set('month',String(Number(first[1])));url.searchParams.set('day','0');
+      window.location.assign(url.toString());
+    }catch(e){error(e.message);busy(false);}
+  });
+  $('attDelete').addEventListener('click',async()=>{
+    if(saving||!editing||!window.confirm('Hủy nghỉ có phép của hội viên ngày '+displayDate(editing.date)+'?'))return;
+    busy(true);error();
+    try{await post(deleteUrl,{license:editing.license,date:editing.date});window.location.reload();}
+    catch(e){error(e.message);busy(false);}
+  });
+  function updateDays(){
+    const year=Number($('attYear').value), month=Number($('attMonth').value), selectedDay=Number($('attDay').value);
+    const total=new Date(year,month,0).getDate();
+    $('attDay').replaceChildren(new Option('Tất cả','0'));
+    for(let i=1;i<=total;i++)$('attDay').add(new Option(String(i),String(i)));
+    $('attDay').value=String(selectedDay<=total?selectedDay:0);
+  }
+  $('attYear').addEventListener('change',updateDays);$('attMonth').addEventListener('change',updateDays);
+})();
+</script>
+<script>
+(() => {
+  // Kéo bảng bằng chuột trái theo cả 2 trục; mobile giữ thao tác cuộn cảm ứng.
+  const grid = document.querySelector('.att-grid');
+  if (!grid) return;
+  let drag = null;
+  let suppressClick = false;
+  let clearClickTimer;
+  const interactive = 'button, a, input, select, textarea, label, [role="button"], [contenteditable="true"]';
+
+  grid.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse' || event.button !== 0 || !event.isPrimary ||
+        event.target.closest(interactive)) return;
+    // Không bắt thao tác trên thanh cuộn gốc.
+    const rect = grid.getBoundingClientRect();
+    const x = event.clientX - rect.left - grid.clientLeft;
+    const y = event.clientY - rect.top - grid.clientTop;
+    if (x < 0 || y < 0 || x >= grid.clientWidth || y >= grid.clientHeight) return;
+    if (grid.scrollWidth <= grid.clientWidth && grid.scrollHeight <= grid.clientHeight) return;
+    clearTimeout(clearClickTimer);
+    suppressClick = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: grid.scrollLeft, top: grid.scrollTop, moved: false };
+    event.preventDefault();
+  });
+
+  window.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (!(event.buttons & 1)) { finish(); return; }
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      grid.classList.add('att-dragging');
+      try { grid.setPointerCapture(drag.id); } catch (_) {}
+    }
+    event.preventDefault();
+    grid.scrollLeft = drag.left - dx;
+    grid.scrollTop = drag.top - dy;
+  }, {passive:false});
+
+  function finish() {
+    if (!drag) return;
+    const {id, moved} = drag;
+    drag = null;
+    grid.classList.remove('att-dragging');
+    if (grid.hasPointerCapture(id)) grid.releasePointerCapture(id);
+    if (moved) {
+      suppressClick = true;
+      clearClickTimer = setTimeout(() => { suppressClick = false; }, 0);
+    }
+  }
+  window.addEventListener('pointerup', event => { if (drag && event.pointerId === drag.id) finish(); });
+  window.addEventListener('pointercancel', event => { if (drag && event.pointerId === drag.id) finish(); });
+  grid.addEventListener('lostpointercapture', event => { if (drag && event.pointerId === drag.id) finish(); });
+  window.addEventListener('blur', finish);
+  grid.addEventListener('click', event => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressClick = false;
+  }, true);
+})();
+</script>
+
+{% endblock %}

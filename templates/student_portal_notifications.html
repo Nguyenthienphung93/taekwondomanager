@@ -61,6 +61,71 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
+/* Lịch điểm danh cá nhân */
+.sp-attendance,.sp-attendance *{box-sizing:border-box}
+.sp-attendance{margin:0 0 22px;padding:19px 20px 16px;border:1px solid #d8e3f2;border-radius:18px;background:#fff;box-shadow:0 5px 18px #132a4a0d;color:#182c48;min-width:0}
+.sp-att-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.sp-att-title{display:flex;align-items:center;gap:11px;min-width:0}
+.sp-att-icon{flex:0 0 auto;display:grid;place-items:center;width:43px;height:43px;border-radius:12px;background:#fff5d5;color:#9c6504;font-size:21px}
+.sp-att-title h2{font-size:19px;font-weight:850;margin:0 0 4px;color:#123766;line-height:1.2}
+.sp-att-class{font-size:12px;color:#64748b;font-weight:700}
+.sp-att-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp-att-field{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:750;color:#526680}
+.sp-att-field select,.sp-att-reset{height:36px;border:1px solid #ccdaeb;background:#fff;border-radius:8px;padding:0 10px;color:#16365b;font:inherit;font-size:13px;font-weight:750}
+.sp-att-reset{cursor:pointer;background:#edf4ff;color:#164a93;border-color:#d8e7fc;display:inline-flex;align-items:center;gap:6px}
+.sp-att-reset:hover{background:#dbeafe}
+.sp-att-strip{overflow:auto;max-width:100%;padding:3px 1px 10px;cursor:grab;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#c4d5ee transparent}
+.sp-att-strip:focus-visible{outline:2px solid #2563eb;outline-offset:2px;border-radius:8px}
+.sp-att-strip.sp-att-drag,.sp-att-strip.sp-att-drag *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.sp-att-days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(45px,1fr);gap:5px;min-width:max(100%,calc(var(--day-count,31) * 45px + (var(--day-count,31) - 1) * 5px))}
+.sp-att-day{min-width:45px;height:100px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:9px 3px 7px;border:1px solid #e0e7f0;border-radius:9px;background:#f5f7fa;color:#78879a;position:relative}
+.sp-att-weekday{font-size:11px;font-weight:750}
+.sp-att-num{font-size:20px;font-weight:850;line-height:1.2;font-variant-numeric:tabular-nums}
+.sp-att-day.is-scheduled{background:#eaf2ff;border-color:#8bb3f1;color:#154991;box-shadow:inset 0 3px #3574d0}
+.sp-att-day.is-today{outline:2px solid #eab308;outline-offset:0}
+.sp-att-mark{width:25px;height:25px;display:grid;place-items:center;border-radius:7px;font-weight:900;font-size:14px;margin-top:4px;line-height:1}
+.sp-att-mark.is-leave{background:#ffdfb6;color:#a9400b;border:1px solid #ffba6e}
+.sp-att-mark.is-present{background:#dcfce7;color:#15803d;border:1px solid #a7e8bb}
+.sp-att-day.is-leave{border-bottom:3px solid #f59e0b}
+.sp-att-day.is-present{border-bottom:3px solid #22c55e}
+.sp-att-legend{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;font-size:12px;color:#536579;padding-top:10px;border-top:1px solid #edf1f6}
+.sp-att-legend span{display:inline-flex;align-items:center;gap:6px}
+.sp-att-swatch{width:18px;height:18px;border-radius:4px;display:inline-grid;place-items:center;font-style:normal;font-weight:850;font-size:11px}
+.sp-att-swatch.scheduled{background:#eaf2ff;border:1px solid #8bb3f1;color:#154991}
+.sp-att-swatch.leave{background:#ffdfb6;color:#a9400b}
+.sp-att-swatch.present{background:#dcfce7;color:#15803d}
+.sp-att-swatch.today{background:#fff;border:2px solid #eab308}
+/* Ba bộ đếm cùng hàng, đồng bộ màu với lịch. */
+.sp-att-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-inline:auto;flex:0 1 470px;min-width:0}
+.sp-att-stat{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 10px;border:1px solid var(--stat-border);border-radius:11px;background:var(--stat-bg);color:var(--stat-color)}
+.sp-att-stat.total{--stat-bg:#eff5ff;--stat-border:#c9ddfa;--stat-color:#2053a0;--stat-icon:#dbeafe}
+.sp-att-stat.present{--stat-bg:#effbf3;--stat-border:#c5ebd0;--stat-color:#187344;--stat-icon:#d7f5e1}
+.sp-att-stat.leave{--stat-bg:#fff7ed;--stat-border:#f8dfbf;--stat-color:#b45309;--stat-icon:#ffead0}
+.sp-att-stat-icon{flex:0 0 auto;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--stat-icon);font-size:15px}
+.sp-att-stat-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.sp-att-stat-label{font-size:10.5px;font-weight:750;line-height:1.2;white-space:nowrap}
+.sp-att-stat-value{font-size:22px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:var(--stat-color)}
+@media(max-width:1250px){
+  .sp-att-stats{order:3;flex:1 0 100%;max-width:100%;margin-inline:0}
+}
+@media(max-width:540px){
+  .sp-att-stats{gap:5px}
+  .sp-att-stat{padding:8px 5px;gap:4px;flex-direction:column;align-items:center;text-align:center}
+  .sp-att-stat-icon{width:25px;height:25px;font-size:12px}
+  .sp-att-stat-label{font-size:10px;white-space:normal}
+  .sp-att-stat-value{font-size:20px}
+}
+.sp-att-state{font-size:13px;padding:20px 7px;text-align:center;color:#64748b}
+.sp-att-state.is-error{color:#b45309;background:#fff7ed;border-radius:8px}
+.sp-att-state[hidden],.sp-att-strip[hidden]{display:none!important}
+.sp-notice-title{font-size:17px;font-weight:850;color:#17365c;margin:3px 0 12px}
+@media(max-width:650px){
+  .sp-attendance{padding:14px;margin-bottom:18px}
+  .sp-att-head{gap:12px;margin-bottom:12px}
+  .sp-att-title h2{font-size:17px}
+  .sp-att-field{gap:5px}
+  .sp-att-legend{gap:9px 12px;font-size:11px}
+}
 </style>
 {% endblock %}
 
@@ -74,6 +139,56 @@
         {{ unread_count }} chưa đọc
     </span>
 </div>
+
+<section class="sp-attendance" aria-label="Lịch điểm danh tháng">
+    <div class="sp-att-head">
+        <div class="sp-att-title">
+            <span class="sp-att-icon" aria-hidden="true"><i class="fa-solid fa-calendar-check"></i></span>
+            <div>
+                <h2>Lịch điểm danh</h2>
+                <div class="sp-att-class" id="spAttClass">Lịch tập của võ sinh</div>
+            </div>
+        </div>
+        <div class="sp-att-stats" role="group" aria-label="Thống kê điểm danh trong tháng" aria-live="polite">
+            <div class="sp-att-stat total" title="Số ngày có lịch tập cố định trong tháng; không trừ ngày nghỉ phép">
+                <span class="sp-att-stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span>
+                <div class="sp-att-stat-copy"><span class="sp-att-stat-label">Tổng ngày tập</span><strong class="sp-att-stat-value" id="spAttTotal">—</strong></div>
+            </div>
+            <div class="sp-att-stat present" title="Số ngày đã được HLV chấm công">
+                <span class="sp-att-stat-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+                <div class="sp-att-stat-copy"><span class="sp-att-stat-label">Đã tập</span><strong class="sp-att-stat-value" id="spAttPresent">—</strong></div>
+            </div>
+            <div class="sp-att-stat leave" title="Số ngày nghỉ có phép trong tháng">
+                <span class="sp-att-stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-minus"></i></span>
+                <div class="sp-att-stat-copy"><span class="sp-att-stat-label">Nghỉ có phép</span><strong class="sp-att-stat-value" id="spAttLeave">—</strong></div>
+            </div>
+        </div>
+        <div class="sp-att-filters">
+            <label class="sp-att-field">Tháng
+                <select id="spAttMonth" aria-label="Tháng">
+                    {% for m in range(1,13) %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="sp-att-field">Năm
+                <select id="spAttYear" aria-label="Năm"></select>
+            </label>
+            <button type="button" class="sp-att-reset" id="spAttCurrent"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Tháng này</button>
+        </div>
+    </div>
+    <div class="sp-att-state" id="spAttState" role="status">Đang tải lịch điểm danh…</div>
+    <div id="spAttStrip" class="sp-att-strip" tabindex="0" aria-label="Lịch theo ngày, giữ chuột trái và kéo ngang để xem" hidden>
+        <div class="sp-att-days" id="spAttDays"></div>
+    </div>
+    <div class="sp-att-legend">
+        <span><i class="sp-att-swatch scheduled"></i> Ngày tập</span>
+        <span><i class="sp-att-swatch leave">P</i> Nghỉ có phép</span>
+        <span><i class="sp-att-swatch present">✓</i> Có mặt</span>
+        <span><i class="sp-att-swatch today"></i> Hôm nay</span>
+        <span>Ô trống: chưa ghi nhận</span>
+    </div>
+</section>
+
+<h2 class="sp-notice-title">Thông báo chung</h2>
 
 {% if notifications %}
 <div class="notification-list">
@@ -98,4 +213,111 @@
 {% else %}
 <div class="portal-empty">Chưa có thông báo nào.</div>
 {% endif %}
+<script>
+(() => {
+    'use strict';
+    const endpoint = {{ url_for('student_portal_attendance_month')|tojson }};
+    const $ = id => document.getElementById(id);
+    const month = $('spAttMonth'), year = $('spAttYear'), strip = $('spAttStrip');
+    const days = $('spAttDays'), state = $('spAttState'), label = $('spAttClass');
+    const totalCount=$('spAttTotal'), presentCount=$('spAttPresent'), leaveCount=$('spAttLeave');
+    let requestId = 0, controller;
+    const vnDate = () => {
+        const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'numeric'}).formatToParts(new Date());
+        return {year:Number(parts.find(p=>p.type==='year').value),month:Number(parts.find(p=>p.type==='month').value)};
+    };
+    function fillYears(current, selected) {
+        const years = [...new Set([...Array.from({length:11},(_,i)=>current-5+i),selected])].sort((a,b)=>b-a);
+        year.replaceChildren(...years.map(y=>new Option(String(y), String(y))));
+        year.value=String(selected);
+    }
+    function element(tag, cls, text) {
+        const node=document.createElement(tag);
+        if(cls)node.className=cls;
+        if(text!=null)node.textContent=text;
+        return node;
+    }
+    function draw(data) {
+        month.value=String(data.month);
+        fillYears(data.current_year,data.year);
+        label.textContent=data.classroom
+            ? 'Lớp: '+data.classroom+(data.fixed_schedule?'':' · Chưa có lịch thứ cố định')
+            : 'Chưa có lớp cố định';
+        days.style.setProperty('--day-count',String(data.days.length));
+        const fragment=document.createDocumentFragment();
+        let scheduled=0,leave=0,present=0;
+        for(const d of data.days){
+            const card=element('div','sp-att-day'+(d.scheduled?' is-scheduled':'')+(d.today?' is-today':'')+(d.status==='leave'?' is-leave':d.status==='present'?' is-present':''));
+            const mark=element('span','sp-att-mark'+(d.status==='leave'?' is-leave':d.status==='present'?' is-present':''),d.status==='leave'?'P':d.status==='present'?'✓':'');
+            if(d.scheduled)scheduled++;
+            if(d.status==='leave')leave++;
+            if(d.status==='present')present++;
+            const fullDate=d.date.split('-').reverse().join('/');
+            const description=fullDate+(d.scheduled?' · Ngày tập':'')+(d.today?' · Hôm nay':'')+(d.status==='leave'?' · Nghỉ có phép':d.status==='present'?' · Có mặt':' · Chưa ghi nhận');
+            card.title=description;
+            card.setAttribute('aria-label',description);
+            card.append(element('span','sp-att-weekday',d.weekday),element('span','sp-att-num',String(d.day)),mark);
+            fragment.append(card);
+        }
+        days.replaceChildren(fragment);
+        totalCount.textContent=data.fixed_schedule?String(scheduled):'—';
+        presentCount.textContent=String(present);
+        leaveCount.textContent=String(leave);
+        strip.hidden=false;state.hidden=true;
+        strip.scrollLeft=0;
+    }
+    async function load(useCurrent=false) {
+        const id=++requestId;
+        if(controller)controller.abort();
+        controller=new AbortController();
+        state.hidden=false;state.classList.remove('is-error');state.textContent='Đang tải lịch điểm danh…';
+        strip.hidden=true;
+        totalCount.textContent=presentCount.textContent=leaveCount.textContent='—';
+        days.replaceChildren();
+        const url=new URL(endpoint,location.origin);
+        if(!useCurrent){url.searchParams.set('year',year.value);url.searchParams.set('month',month.value);}
+        try {
+            const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+            const data=await response.json();
+            if(id!==requestId)return;
+            if(!response.ok||!data.ok||!Array.isArray(data.days))throw new Error(data.message||'Không tải được lịch điểm danh.');
+            draw(data);
+        }catch(error){
+            if(id!==requestId||error.name==='AbortError')return;
+            state.classList.add('is-error');state.textContent=error.message==='Failed to fetch'?'Không kết nối được máy chủ. Vui lòng thử lại.':error.message;
+        }
+    }
+    const now=vnDate();
+    fillYears(now.year,now.year);month.value=String(now.month);
+    month.addEventListener('change',()=>load());
+    year.addEventListener('change',()=>load());
+    $('spAttCurrent').addEventListener('click',()=>{const n=vnDate();fillYears(n.year,n.year);month.value=String(n.month);load(true);});
+    load(true);
+
+    // Mouse drag; touch and native scrollbar keep their original scrolling behavior.
+    let drag=null;
+    strip.addEventListener('pointerdown',e=>{
+        if(e.pointerType!=='mouse'||e.button!==0||!e.isPrimary||strip.scrollWidth<=strip.clientWidth)return;
+        const r=strip.getBoundingClientRect(), x=e.clientX-r.left-strip.clientLeft,y=e.clientY-r.top-strip.clientTop;
+        if(x<0||y<0||x>=strip.clientWidth||y>=strip.clientHeight)return;
+        drag={id:e.pointerId,x:e.clientX,left:strip.scrollLeft,moved:false};e.preventDefault();
+    });
+    window.addEventListener('pointermove',e=>{
+        if(!drag||e.pointerId!==drag.id)return;
+        if(!(e.buttons&1)){finish();return;}
+        const dx=e.clientX-drag.x;
+        if(!drag.moved&&Math.abs(dx)<5)return;
+        if(!drag.moved){drag.moved=true;strip.classList.add('sp-att-drag');try{strip.setPointerCapture(drag.id);}catch(_){}}
+        e.preventDefault();strip.scrollLeft=drag.left-dx;
+    },{passive:false});
+    function finish(){
+        if(!drag)return;
+        const id=drag.id;drag=null;strip.classList.remove('sp-att-drag');
+        if(strip.hasPointerCapture(id))strip.releasePointerCapture(id);
+    }
+    for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{if(drag&&e.pointerId===drag.id)finish();});
+    strip.addEventListener('lostpointercapture',e=>{if(drag&&e.pointerId===drag.id)finish();});
+    window.addEventListener('blur',finish);
+})();
+</script>
 {% endblock %}
