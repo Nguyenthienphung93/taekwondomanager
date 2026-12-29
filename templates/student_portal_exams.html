@@ -1,6 +1,6 @@
 {% extends "student_portal_base.html" %}
 {% set active_page = 'exams' %}
-{% block title %}Thi cấp học viên{% endblock %}
+{% block title %}Thi cấp đẳng học viên{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -503,8 +503,8 @@
 {% block student_content %}
 <div class="portal-page-head">
     <div>
-        <h1>🥇 Thi cấp</h1>
-        <p>Cấp dự thi tiếp theo và kết quả các kỳ thi cấp đã tham gia.</p>
+        <h1>🥋 Thi cấp đẳng</h1>
+        <p>Cấp đẳng dự thi tiếp theo và kết quả các kỳ thi cấp đẳng đã tham gia.</p>
     </div>
 </div>
 
@@ -516,7 +516,7 @@
         onclick="handleNextExamCardClick(event)"
     >
         <div class="exam-section-head">
-            <h2 class="exam-section-title">Cấp dự thi tiếp theo</h2>
+            <h2 class="exam-section-title">Cấp đẳng dự thi tiếp theo</h2>
         </div>
 
         <div class="next-exam-body">
@@ -570,7 +570,7 @@
     <!-- KHUNG DƯỚI: CẤP ĐÃ THI -->
     <section id="examHistoryCard" class="portal-card exam-history-card">
         <div class="exam-section-head">
-            <h2 class="exam-section-title">Cấp đã thi</h2>
+            <h2 class="exam-section-title">Cấp đẳng đã dự thi</h2>
         </div>
 
         <div class="exam-history-body">
@@ -649,7 +649,7 @@
                 {% endfor %}
             </div>
             {% else %}
-                <div class="exam-empty-box">Chưa có kết quả thi cấp.</div>
+                <div class="exam-empty-box">Chưa có kết quả thi cấp đẳng.</div>
             {% endif %}
         </div>
     </section>

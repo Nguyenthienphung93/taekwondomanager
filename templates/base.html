@@ -546,6 +546,54 @@
         right:8px;
     }
 
+    /* Menu và vùng nội dung cuộn độc lập; giữ nguyên cơ chế cuộn trang Admin. */
+    body > .layout {
+        --admin-header-height: 120px;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    body > .layout > #sidebar {
+        position: -webkit-sticky !important;
+        position: sticky !important;
+        top: var(--admin-header-height) !important;
+        align-self: start;
+        height: calc(100vh - var(--admin-header-height)) !important;
+        max-height: calc(100vh - var(--admin-header-height)) !important;
+        min-height: 0 !important;
+        box-sizing: border-box;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    body > .layout > #sidebar::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+
+    /* Không ép các dòng menu nhỏ lại khi chiều cao màn hình không đủ. */
+    #sidebar > * { flex-shrink: 0; }
+
+    @media (max-width: 1050px) and (min-width: 761px) {
+        body > .layout { --admin-header-height: 96px; }
+    }
+
+    @media (max-width: 760px) {
+        body > .layout { --admin-header-height: 86px; }
+    }
+
+    @supports (height: 100dvh) {
+        body > .layout > #sidebar {
+            height: calc(100dvh - var(--admin-header-height)) !important;
+            max-height: calc(100dvh - var(--admin-header-height)) !important;
+        }
+    }
+
 </style>
 </head>
 <body>
@@ -572,7 +620,7 @@
 </header>
 
 <div class="layout">
-    <aside id="sidebar" class="sidebar">
+    <aside id="sidebar" class="sidebar" tabindex="0" aria-label="Menu quản trị">
         <button class="toggle-btn" onclick="toggleSidebar()">☰</button>
 
         {% if admin_logged_in %}
@@ -590,7 +638,7 @@
 
         
         <a href="/students"><span class="mi">👤</span><span>Hội viên</span></a>
-        <a href="/attendance" data-tooltip="Attendance"><span class="mi">✅</span><span>Attendance</span></a>
+        <a href="/attendance" data-tooltip="Điểm danh"><span class="mi"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span><span>Điểm danh</span></a>
         <a href="/fees"><span class="mi">💰</span><span>Nhập học phí</span></a>
         <a href="/tracking"><span class="mi">📈</span><span>Theo dõi học phí</span></a>
         <a href="/unpaid"><span class="mi">📋</span><span>Chưa đóng phí</span></a>
@@ -888,6 +936,21 @@ function initAdminActiveNav() {
 
 initAdminSidebarState();
 initAdminActiveNav();
+ 
+// Không chuyển cuộn sang nội dung bên phải khi menu đã tới đầu/cuối.
+(function () {
+    const sidebar = document.getElementById("sidebar");
+    if (!sidebar) return;
+    sidebar.addEventListener("wheel", function (event) {
+        if (event.ctrlKey || !event.deltaY) return;
+        const max = Math.max(0, sidebar.scrollHeight - sidebar.clientHeight);
+        if ((event.deltaY < 0 && sidebar.scrollTop <= 0) ||
+            (event.deltaY > 0 && sidebar.scrollTop >= max - 1)) {
+            if (event.cancelable) event.preventDefault();
+        }
+    }, { passive: false });
+})();
+
 setTimeout(() => {
     const toast = document.getElementById("toastPopup");
     if (toast) {

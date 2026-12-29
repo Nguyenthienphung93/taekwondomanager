@@ -60,12 +60,16 @@
 .att-dialog-error{color:#b91c1c;font-size:13px;margin:10px 0;white-space:pre-line}
 @media(max-width:720px){.att-table .att-code,.att-table .att-name{position:static;box-shadow:none}.att-table th.att-code,.att-table th.att-name{position:sticky;top:0;left:auto;z-index:2}.att-filters{gap:8px}.att-dialog-top{grid-template-columns:1fr}.att-entry{grid-template-columns:1fr 1fr}.att-entry textarea{grid-column:1/-1}.att-dialog-head,.att-dialog-body,.att-dialog-foot{padding:12px}.att-search{min-width:145px}}
 /* Chuột trái kéo bảng theo chiều ngang và dọc. */
-.att-grid{cursor:grab;overscroll-behavior:contain}
+.att-grid{cursor:default;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch}
+.att-grid::-webkit-scrollbar{display:none;width:0;height:0}
+/* Hai cột cố định vẫn cho phép chọn văn bản và copy như bình thường. */
+.att-grid .att-code,.att-grid .att-name{cursor:text;user-select:text;-webkit-user-select:text}
+.att-grid .att-table th:not(.att-code):not(.att-name),.att-grid .att-table td:not(.att-code):not(.att-name){user-select:none;-webkit-user-select:none}
 .att-grid.att-dragging,.att-grid.att-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .att-grid:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 </style>
 <section class="att-page">
-  <h2><i class="fa-solid fa-calendar-check"></i> Attendance</h2>
+  <h2><i class="fa-solid fa-calendar-check"></i> Bảng điểm danh</h2>
   <form method="get" action="{{ url_for('attendance') }}" class="att-filters" id="attFilters">
     <div class="att-field"><label for="attDay">Ngày</label><select name="day" id="attDay"><option value="0">Tất cả</option>{% for n in range(1,last_day+1) %}<option value="{{ n }}" {% if n == day %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
     <div class="att-field"><label for="attMonth">Tháng</label><select name="month" id="attMonth">{% for n in range(1,13) %}<option value="{{ n }}" {% if n == month %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
@@ -75,11 +79,11 @@
     <div class="att-field"><label for="attClass">Lớp</label><select name="classroom" id="attClass"><option value="">Tất cả</option>{% for c in classrooms %}<option {% if c == classroom %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
     <button class="att-btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Lọc</button>
     <a class="att-btn att-btn-neutral" href="{{ url_for('attendance') }}">Đặt lại</a>
-    <button class="att-btn att-btn-off" id="attOpen" type="button" {% if error %}disabled{% endif %}><i class="fa-regular fa-calendar-minus"></i> Time off</button>
+    <button class="att-btn att-btn-off" id="attOpen" type="button" {% if error %}disabled{% endif %}><i class="fa-regular fa-calendar-minus"></i> Nghỉ phép</button>
   </form>
   {% if error %}<div class="att-alert" role="alert">{{ error }}</div>{% endif %}
   <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span>Ô trống: chưa ghi nhận</span></div></div>
-  <div class="att-grid" tabindex="0" aria-label="Bảng điểm danh, giữ chuột trái và kéo để cuộn">
+  <div class="att-grid" tabindex="0" aria-label="Bảng điểm danh. Bôi đen mã và họ tên để sao chép; giữ chuột trái và kéo ở phần bên phải để cuộn bảng.">
     <table class="att-table">
       <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for c in columns %}<th class="att-day {% if c.today %}att-today{% endif %}">{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}</tr></thead>
       <tbody>
@@ -99,7 +103,7 @@
 </section>
 
 <dialog class="att-dialog" id="attDialog" aria-labelledby="attDialogTitle">
-  <div class="att-dialog-head"><div><h3 id="attDialogTitle">Time off · Nghỉ có phép</h3><span class="att-muted" id="attNow"></span></div><button type="button" class="att-btn att-btn-red-icon" id="attClose" aria-label="Đóng" title="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+  <div class="att-dialog-head"><div><h3 id="attDialogTitle">Nghỉ có phép</h3><span class="att-muted" id="attNow"></span></div><button type="button" class="att-btn att-btn-red-icon" id="attClose" aria-label="Đóng" title="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
   <div class="att-dialog-body">
     <div class="att-dialog-top">
       <div class="att-field att-picker" id="attPicker">
@@ -319,7 +323,10 @@
   grid.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'mouse' || event.button !== 0 || !event.isPrimary ||
         event.target.closest(interactive)) return;
-    // Không bắt thao tác trên thanh cuộn gốc.
+    // Chỉ bắt kéo từ ô bảng bên phải; để trình duyệt chọn văn bản ở hai cột cố định.
+    const cell = event.target.closest('th, td');
+    if (!cell || cell.matches('.att-code, .att-name')) return;
+    // Không bắt thao tác ngoài vùng nội dung bảng.
     const rect = grid.getBoundingClientRect();
     const x = event.clientX - rect.left - grid.clientLeft;
     const y = event.clientY - rect.top - grid.clientTop;

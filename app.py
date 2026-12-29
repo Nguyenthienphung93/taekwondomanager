@@ -15546,36 +15546,30 @@ def coach_dan():
     if not coach:
         return redirect(url_for("coach_login"))
 
-    now = datetime.now()
+    # Giờ Việt Nam, không phụ thuộc múi giờ VPS
+    now = datetime.now(timezone(timedelta(hours=7)))
 
-    year = request.args.get("year", str(now.year)).strip()
+    # Tháng 1-2 vẫn thuộc Lần 2 của năm trước.
+    default_year = now.year - 1 if now.month <= 2 else now.year
+    default_round = "L1" if 3 <= now.month <= 8 else "L2"
 
-    # Nhận cả 2 tên để tránh lỗi HTML cũ / mới:
-    # - quarter: đang dùng trong coach_dan.html
-    # - dan_round: dự phòng nếu sau này đổi tên input
+    year = (request.args.get("year") or str(default_year)).strip()
+    if not year.isdigit() or year not in [str(y) for y in range(now.year - 2, now.year + 3)]:
+        year = str(default_year)
+
     dan_round = (
         request.args.get("quarter")
         or request.args.get("dan_round")
-        or "L1"
-    )
-    dan_round = str(dan_round or "L1").strip().upper()
+        or default_round
+    ).strip().upper()
 
     dan_round_options = [
         {"value": "L1", "label": "Lần 1"},
         {"value": "L2", "label": "Lần 2"},
-        {"value": "MN", "label": "KV miền Nam"},
-        {"value": "MT", "label": "KV miền Trung"},
-        {"value": "MB", "label": "KV miền Bắc"},
-        {"value": "QG", "label": "Quốc Gia"},
     ]
 
-    dan_round_values = [
-        item["value"]
-        for item in dan_round_options
-    ]
-
-    if dan_round not in dan_round_values:
-        dan_round = "L1"
+    if dan_round not in ("L1", "L2"):
+        dan_round = default_round
 
     quarter_label = next(
         (

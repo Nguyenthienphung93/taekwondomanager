@@ -287,7 +287,7 @@
 {% block coach_content %}
 <div class="portal-page-head">
     <h1>🥋 Kiểm tra danh sách thi đẳng</h1>
-    <p>HLV kiểm tra danh sách võ sinh đăng ký thi đẳng theo từng năm và lần/khu vực thi.</p>
+    <p>HLV kiểm tra danh sách võ sinh đăng ký thi đẳng theo từng năm và lần thi của CLB.</p>
 </div>
 
 <section class="portal-card filter-card">
@@ -304,7 +304,7 @@
         <div class="field">
             <label>Lần thi đẳng</label>
             <select name="quarter">
-                {% for q in quarters|default(dan_round_options) %}
+                {% for q in quarters|default(dan_round_options) if q.value in ['L1', 'L2'] %}
                     <option value="{{ q.value }}" {{ 'selected' if q.value == quarter }}>{{ q.label }}</option>
                 {% endfor %}
             </select>
