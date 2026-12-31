@@ -55,7 +55,7 @@
     <button>Lọc</button>
 </form>
 
-<form method="post" action="/exam-list/finalize" id="finalizeExamForm">
+<form method="post" action="/exam-list/finalize" id="finalizeExamForm" onsubmit="event.preventDefault(); if(!examFinalizeLocked) confirmFinalizeResult();">
     <input type="hidden" name="year" value="{{ year }}">
     <input type="hidden" name="quarter" value="{{ quarter }}">
     <input type="hidden" name="list_type" value="dan">
@@ -305,6 +305,17 @@
                 Đồng ý lưu
             </button>
         </div>
+    </div>
+</div>
+
+<div id="examFinalizeProgress" class="exam-progress-overlay" hidden>
+    <div class="exam-progress-card" role="alertdialog" aria-modal="true" aria-labelledby="examProgressTitle" aria-describedby="examProgressMessage" tabindex="-1">
+        <div class="exam-progress-icon" aria-hidden="true"><span></span></div>
+        <h2 id="examProgressTitle">Đang chốt kết quả</h2>
+        <p id="examProgressMessage" role="status" aria-live="polite">Máy chủ đang kiểm tra và lưu kết quả kỳ thi. Vui lòng không đóng hoặc tải lại trang.</p>
+        <div id="examProgressTrack" class="exam-progress-track" role="progressbar" aria-label="Đang xử lý"><span></span></div>
+        <div class="exam-progress-meta"><span id="examProgressCount"></span><span id="examProgressElapsed">00:00</span></div>
+        <button type="button" id="examProgressCheck" hidden>Kiểm tra lại danh sách</button>
     </div>
 </div>
 
@@ -767,6 +778,7 @@ function clearExamDraft() {
 }
 
 function confirmFinalizeResult() {
+    if (examFinalizeLocked) return;
     if (ALL_RESULT_SAVED) {
         alert("Danh sách này đã được lưu kết quả rồi. Nếu Ken muốn làm lại, hãy qua tab Kết quả thi cấp để xóa kết quả cũ trước.");
         return;
@@ -824,11 +836,113 @@ function closeFinalizeModal() {
     document.getElementById("finalizeModal").style.display = "none";
 }
 
-function submitFinalizeResult() {
-    clearExamDraft();
-    clearExamSortOrder();
-    document.getElementById("finalizeExamForm").submit();
+let examFinalizePending = false;
+let examFinalizeLocked = false;
+let examFinalizeTimer = null;
+
+function examFinalizeBeforeUnload(event) {
+    if (!examFinalizePending) return;
+    event.preventDefault();
+    event.returnValue = '';
 }
+
+function examFinalizeKeyGuard(event) {
+    if (!examFinalizeLocked) return;
+    const check = document.getElementById('examProgressCheck');
+    if (!examFinalizePending && !check.hidden && (event.key === 'Enter' || event.key === ' ')) {
+        if (document.activeElement === check) return;
+    }
+    if (event.key === 'Tab' || event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!examFinalizePending && !check.hidden) check.focus();
+        else document.querySelector('#examFinalizeProgress .exam-progress-card').focus();
+    }
+}
+
+function openExamFinalizeProgress(formData) {
+    const overlay = document.getElementById('examFinalizeProgress');
+    document.body.appendChild(overlay);
+    overlay.hidden = false;
+    document.getElementById('finalizeModal').style.display = 'none';
+    document.body.style.overflow = 'hidden';
+    // Khóa cả menu, bảng và các nút phía sau; không vô hiệu hóa dữ liệu form.
+    Array.from(document.body.children).forEach(el => {
+        if (el !== overlay && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') el.inert = true;
+    });
+    document.querySelector('#examFinalizeProgress .exam-progress-card').focus();
+    const count = new Set(formData.getAll('ma_hv').filter(Boolean)).size;
+    document.getElementById('examProgressCount').textContent = 'Danh sách: ' + count + ' võ sinh';
+    const start = Date.now(), elapsed = document.getElementById('examProgressElapsed');
+    function tick() {
+        const seconds = Math.floor((Date.now() - start) / 1000);
+        elapsed.textContent = String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0');
+        if (seconds >= 30) document.getElementById('examProgressMessage').textContent = 'Vẫn đang chờ máy chủ phản hồi. Vui lòng kiên nhẫn, không tải lại trang hoặc chốt thêm lần nữa.';
+    }
+    tick();
+    examFinalizeTimer = setInterval(tick, 1000);
+    window.addEventListener('beforeunload', examFinalizeBeforeUnload);
+    document.addEventListener('keydown', examFinalizeKeyGuard, true);
+}
+
+function stopExamFinalizeTimer() {
+    examFinalizePending = false;
+    clearInterval(examFinalizeTimer);
+    window.removeEventListener('beforeunload', examFinalizeBeforeUnload);
+}
+
+function examFinalizeUnknown() {
+    stopExamFinalizeTimer();
+    const overlay = document.getElementById('examFinalizeProgress');
+    overlay.classList.add('is-unknown');
+    document.getElementById('examProgressTitle').textContent = 'Chưa xác nhận được kết quả';
+    document.getElementById('examProgressMessage').textContent = 'Kết nối bị gián đoạn hoặc máy chủ chưa trả kết quả hợp lệ. Dữ liệu có thể đã được lưu một phần hoặc toàn bộ. Hãy kiểm tra lại danh sách trước khi chốt lại.';
+    document.getElementById('examProgressTrack').hidden = true;
+    const check = document.getElementById('examProgressCheck');
+    check.hidden = false;
+    check.onclick = function() { window.location.reload(); };
+    check.focus();
+}
+
+async function submitFinalizeResult() {
+    if (examFinalizeLocked || ALL_RESULT_SAVED) return;
+    const form = document.getElementById('finalizeExamForm');
+    if (!form) return;
+    const formData = new FormData(form);
+    // Đánh dấu trước khi gửi để ngăn bấm liên tiếp.
+    examFinalizeLocked = true;
+    examFinalizePending = true;
+    openExamFinalizeProgress(formData);
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST', credentials: 'same-origin', redirect: 'error',
+            headers: {'X-Exam-Finalize-Progress':'1'},
+            body: formData
+        });
+        const result = await response.json();
+        if (!result || typeof result.ok !== 'boolean' || typeof result.redirect_url !== 'string') throw new Error('Phản hồi không hợp lệ');
+        const target = new URL(result.redirect_url, window.location.origin);
+        if (target.origin !== window.location.origin || (result.ok && !response.ok)) throw new Error('Phản hồi không hợp lệ');
+        stopExamFinalizeTimer();
+        if (result.ok) {
+            // Chỉ xóa nháp sau khi đã có xác nhận lưu thành công.
+            try { clearExamDraft(); clearExamSortOrder(); } catch (error) { console.warn('Không xóa được nháp',error); }
+            document.getElementById('examProgressTitle').textContent = 'Đã lưu kết quả';
+            document.getElementById('examProgressMessage').textContent = 'Đang mở trang kết quả…';
+        } else {
+            document.getElementById('examProgressTitle').textContent = 'Không thể hoàn tất';
+            document.getElementById('examProgressMessage').textContent = 'Đang mở lại danh sách để kiểm tra kết quả và thông báo lỗi…';
+        }
+        window.location.assign(target.href);
+    } catch(error) {
+        examFinalizeUnknown();
+    }
+}
+window.addEventListener('pageshow', function(event) {
+    if (event.persisted && examFinalizeLocked) window.location.reload();
+});
+
 
 function getExamSortKey() {
     return getExamDraftKey() + "_sort_order";
@@ -1739,6 +1853,42 @@ function showImportExamModal(options) {
         min-width: 190px !important;
     }
 }
+
+.exam-progress-overlay {
+    position:fixed; inset:0; z-index:2147483000; display:flex; align-items:center; justify-content:center;
+    padding:18px; background:rgba(7,18,36,.78); overscroll-behavior:contain;
+}
+.exam-progress-overlay[hidden], .exam-progress-overlay [hidden] {display:none!important;}
+.exam-progress-card {
+    box-sizing:border-box; width:100%; max-width:470px; background:#fff; border:1px solid #dbeafe;
+    border-radius:22px; padding:30px 26px; text-align:center; color:#0f172a;
+    box-shadow:0 28px 80px rgba(0,0,0,.35); outline:none;
+}
+.exam-progress-icon {
+    display:grid; place-items:center; width:72px; height:72px; margin:0 auto 18px; border-radius:21px;
+    background:#eff6ff;
+}
+.exam-progress-icon span {
+    border:5px solid #dbeafe; border-top-color:#2563eb; width:36px; height:36px;
+    box-sizing:border-box; border-radius:50%; animation:examProgressSpin .9s linear infinite;
+}
+@keyframes examProgressSpin { to {transform:rotate(360deg);} }
+.exam-progress-card h2 {margin:0 0 10px;font-size:24px;color:#123766;font-weight:900;}
+.exam-progress-card p {margin:0 0 22px;font-size:14px;color:#475569;line-height:1.6;}
+.exam-progress-track {height:10px;border-radius:999px;background:#e2e8f0;overflow:hidden;position:relative;}
+.exam-progress-track span {
+    display:block;position:absolute;top:0;bottom:0;width:40%;border-radius:999px;
+    background:linear-gradient(90deg,#2563eb,#38bdf8,#2563eb);animation:examProgressMove 1.35s ease-in-out infinite;
+}
+@keyframes examProgressMove { from {left:-40%;} to {left:100%;} }
+.exam-progress-meta {display:flex;justify-content:space-between;gap:10px;margin-top:12px;color:#475569;font-size:13px;font-weight:800;}
+#examProgressElapsed {font-variant-numeric:tabular-nums;}
+#examProgressCheck {margin-top:20px;border:0;border-radius:10px;background:#164e91;color:white;padding:12px 18px;font:inherit;font-weight:850;cursor:pointer;}
+.exam-progress-overlay.is-unknown .exam-progress-icon {background:#fff7ed;}
+.exam-progress-overlay.is-unknown .exam-progress-icon span {border:0;width:auto;height:auto;animation:none;color:#b45309;font-size:35px;}
+.exam-progress-overlay.is-unknown .exam-progress-icon span::before {content:"!";font-weight:900;}
+.exam-progress-overlay.is-unknown #examProgressTitle {color:#92400e;}
+@media(prefers-reduced-motion:reduce) {.exam-progress-icon span,.exam-progress-track span{animation-duration:3s;}}
 
 </style>
 {% endblock %}

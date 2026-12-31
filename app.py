@@ -9608,6 +9608,17 @@ def exam_list_finalize():
 
     back_endpoint = "dan_list" if list_type == "dan" else "exam_list"
 
+    # Đối với popup chờ: trả JSON sau khi máy chủ xử lý xong.
+    # Không follow redirect trong fetch để không làm mất flash / lỗi xác nhận.
+    wants_progress = request.headers.get("X-Exam-Finalize-Progress") == "1"
+
+    def finalize_reply(ok, endpoint, status=200):
+        destination = url_for(endpoint, year=year, quarter=quarter)
+        if wants_progress:
+            return jsonify(ok=ok, redirect_url=destination), status, {"Cache-Control": "no-store"}
+        return redirect(destination)
+
+
     exam_info_check = validate_exam_info_form(request.form)
 
     if not exam_info_check["ok"]:
@@ -9615,11 +9626,7 @@ def exam_list_finalize():
             "<b>Chưa đủ thông tin kỳ thi</b><br>" + "<br>".join(exam_info_check["errors"])
         ]
 
-        return redirect(url_for(
-            back_endpoint,
-            year=year,
-            quarter=quarter
-        ))
+        return finalize_reply(False, back_endpoint, 400)
 
     current_ky_value = parse_ky_thi_web(ky_thi)
 
@@ -9760,19 +9767,11 @@ def exam_list_finalize():
     if errors:
         session["exam_finalize_errors"] = errors
 
-        return redirect(url_for(
-            back_endpoint,
-            year=year,
-            quarter=quarter
-        ))
+        return finalize_reply(False, back_endpoint, 400)
 
     if not payloads:
         flash("Không có dữ liệu hợp lệ để chốt kết quả.")
-        return redirect(url_for(
-            back_endpoint,
-            year=year,
-            quarter=quarter
-        ))
+        return finalize_reply(False, back_endpoint, 400)
 
     try:
         # Lưu thông tin kỳ thi trước khi chốt kết quả
@@ -9797,15 +9796,11 @@ def exam_list_finalize():
 
     except Exception as e:
         print("[FINALIZE EXAM ERROR]", e)
-        flash(f"Lỗi chốt kết quả: {e}")
+        flash(f"Lỗi chốt kết quả: {e}. Vui lòng kiểm tra dữ liệu đã lưu trước khi chốt lại; có thể một phần đã được ghi.")
 
-        return redirect(url_for(
-            back_endpoint,
-            year=year,
-            quarter=quarter
-        ))
+        return finalize_reply(False, back_endpoint, 500)
 
-    return redirect(url_for("results", year=year, quarter=quarter))
+    return finalize_reply(True, "results")
 
 @app.get('/api/student/<license_code>')
 def api_student(license_code):
@@ -10738,6 +10733,7 @@ def api_student_detail(license_code):
 
     return jsonify({
         "student": student,
+        "health": {key: health_book_decode(student.get(key)) for key in HEALTH_BOOK_FIELDS},
         "results": results,
         "activities": activities,
         "photo_url": get_student_photo_url(license_code)
@@ -15336,12 +15332,155 @@ def get_birth_year_web(value):
     return match.group(0) if match else ""
 
 
+HEALTH_BOOK_FIELDS = {
+    "endurance": "Sức bền",
+    "strength": "Sức mạnh",
+    "agility": "Độ linh hoạt",
+    "flexibility": "Độ dẻo",
+}
+HEALTH_BOOK_RATINGS = (
+    "Rất tốt", "Tốt", "Khá tốt", "Khá", "Trung bình khá", "Trung bình",
+    "Trung bình Yếu", "Yếu", "Rất yếu",
+)
+
+
+def health_book_normalize_rating(value):
+    text = " ".join(str(value or "").strip().split())
+    if text.casefold() == "còn yếu":
+        return "Yếu"
+    return next((rating for rating in HEALTH_BOOK_RATINGS if rating.casefold() == text.casefold()), text)
+
+
+def health_book_decode(raw):
+    if not raw:
+        return {"test": "", "rating": ""}
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+        if isinstance(value, dict):
+            return {"test": str(value.get("test") or "")[:120],
+                    "rating": health_book_normalize_rating(value.get("rating"))[:40]}
+    except (ValueError, TypeError):
+        pass
+    # Dữ liệu text chưa theo JSON vẫn đọc được.
+    value = str(raw)
+    rating = health_book_normalize_rating(value)
+    return {"test": "" if rating in HEALTH_BOOK_RATINGS else value[:120],
+            "rating": rating if rating in HEALTH_BOOK_RATINGS else ""}
+
+
+def health_book_measurement(raw, label):
+    from decimal import Decimal
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        raise ValueError(label + " phải là số.")
+    value = str(raw).strip().replace(",", ".")
+    if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9])?", value):
+        raise ValueError(label + " phải là số dương, tối đa 1 chữ số thập phân.")
+    number = Decimal(value)
+    if not Decimal("0") < number <= Decimal("999.9"):
+        raise ValueError(label + " phải lớn hơn 0.")
+    return float(number)
+
+
+def health_book_encode(value, label):
+    if not isinstance(value, dict):
+        raise ValueError(label + ": dữ liệu không hợp lệ.")
+    test = value.get("test", "")
+    rating = value.get("rating", "")
+    if not isinstance(test, str) or not isinstance(rating, str):
+        raise ValueError(label + ": dữ liệu không hợp lệ.")
+    test, rating = test.strip(), health_book_normalize_rating(rating)
+    if len(test) > 120 or (rating and rating not in HEALTH_BOOK_RATINGS):
+        raise ValueError(label + ": nội dung hoặc đánh giá không hợp lệ.")
+    if rating and not test:
+        raise ValueError(label + ": vui lòng nhập bài kiểm tra trước khi đánh giá.")
+    return json.dumps({"test": test, "rating": rating}, ensure_ascii=False) if test or rating else None
+
+
+@app.post("/coach/students/health-book")
+def coach_health_book_save():
+    import hmac
+    coach = require_coach_login()
+    if not coach:
+        return jsonify(ok=False, message="Phiên đăng nhập đã hết hạn."), 401
+    token = session.get("coach_measurements_csrf", "")
+    supplied = request.headers.get("X-Coach-Measurements-CSRF", "")
+    if not token or not supplied or not hmac.compare_digest(token.encode(), supplied.encode()):
+        return jsonify(ok=False, message="Phiên xác thực không hợp lệ. Hãy tải lại trang."), 403
+    classroom = get_coach_classroom_web(coach)
+    if not classroom:
+        return jsonify(ok=False, message="HLV chưa được phân lớp."), 403
+
+    payload = request.get_json(silent=True)
+    changes = payload.get("changes") if isinstance(payload, dict) else None
+    if not isinstance(changes, list) or not 1 <= len(changes) <= 10:
+        return jsonify(ok=False, message="Mỗi lượt lưu tối đa 10 võ sinh."), 400
+
+    allowed = {"height", "weight", *HEALTH_BOOK_FIELDS}
+    prepared = {}
+    try:
+        for item in changes:
+            if not isinstance(item, dict):
+                raise ValueError("Dữ liệu không hợp lệ.")
+            license_code = item.get("license")
+            fields = item.get("fields")
+            if not isinstance(license_code, str) or not license_code.strip() or len(license_code) > 200:
+                raise ValueError("Mã hội viên không hợp lệ.")
+            license_code = license_code.strip()
+            if license_code in prepared or not isinstance(fields, dict) or not fields or not set(fields) <= allowed:
+                raise ValueError("Trùng võ sinh hoặc trường cập nhật không hợp lệ.")
+            values = {}
+            for key, value in fields.items():
+                if key in ("height", "weight"):
+                    values[key] = health_book_measurement(value, "Chiều cao" if key == "height" else "Cân nặng")
+                else:
+                    values[key] = health_book_encode(value, HEALTH_BOOK_FIELDS[key])
+            prepared[license_code] = values
+    except ValueError as exc:
+        return jsonify(ok=False, message=str(exc)), 400
+
+    try:
+        roster = (supabase.table(STUDENT_TABLE).select("id,license,classroom,active")
+                  .in_("license", list(prepared)).execute().data or [])
+        by_license = {r["license"]: r for r in roster}
+    except Exception:
+        app.logger.exception("Health book roster lookup failed")
+        return jsonify(ok=False, message="Không thể kiểm tra danh sách võ sinh."), 500
+
+    results = []
+    for license_code, values in prepared.items():
+        student = by_license.get(license_code)
+        if not student or not is_active_text(student.get("active")) or not coach_can_view_student_classroom_web(classroom, student.get("classroom")):
+            results.append({"license": license_code, "ok": False, "message": "Không có quyền cập nhật võ sinh này."})
+            continue
+        try:
+            query = (supabase.table(STUDENT_TABLE).update(values)
+                     .eq("id", student["id"]).eq("active", student["active"]))
+            query = query.is_("classroom", "null") if student.get("classroom") is None else query.eq("classroom", student["classroom"])
+            updated = query.execute().data or []
+            if not updated:
+                raise ValueError("Không cập nhật được")
+            result_values = {k: (health_book_decode(updated[0].get(k, v)) if k in HEALTH_BOOK_FIELDS else updated[0].get(k, v))
+                             for k, v in values.items()}
+            results.append({"license": license_code, "ok": True, "fields": result_values})
+        except Exception:
+            app.logger.exception("Health book student update failed")
+            results.append({"license": license_code, "ok": False, "message": "Không lưu được. Vui lòng thử lại."})
+    return jsonify(ok=True, results=results)
+
+
+
 @app.get("/coach/students")
 def coach_students():
     coach = require_coach_login()
 
     if not coach:
         return redirect(url_for("coach_login"))
+
+    import secrets
+    if not session.get("coach_measurements_csrf"):
+        session["coach_measurements_csrf"] = secrets.token_urlsafe(32)
 
     coach_classroom = get_coach_classroom_web(coach)
 
@@ -15356,6 +15495,7 @@ def coach_students():
             "coach_students.html",
             coach=coach,
             rows=[],
+            health_rows=[],
             coach_class_label="Chưa gán lớp",
             selected_timeclass="all",
             active_page="coach_students"
@@ -15374,7 +15514,7 @@ def coach_students():
             supabase.table(STUDENT_TABLE)
             .select(
                 "license,name,gender,birthdate,belt,classroom,"
-                "timeclass,clup,address,family,active,photo_url"
+                "timeclass,clup,address,family,active,photo_url,height,weight,endurance,strength,agility,flexibility"
             )
             .execute()
             .data
@@ -15382,6 +15522,7 @@ def coach_students():
         )
 
         rows = []
+        health_rows = []
 
         for student in student_rows:
             # Chỉ hiện võ sinh đang hoạt động.
@@ -15393,13 +15534,6 @@ def coach_students():
             if not coach_can_view_student_classroom_web(
                 coach_classroom,
                 student.get("classroom"),
-            ):
-                continue
-
-            if (
-                selected_timeclass != "all"
-                and str(student.get("timeclass") or "").strip()
-                != selected_timeclass
             ):
                 continue
 
@@ -15417,6 +15551,9 @@ def coach_students():
                 "family": str(student.get("family") or "").strip(),
                 "active": str(student.get("active") or "").strip(),
                 "photo_url": str(student.get("photo_url") or "").strip(),
+                "height": student.get("height"),
+                "weight": student.get("weight"),
+                **{key: health_book_decode(student.get(key)) for key in HEALTH_BOOK_FIELDS},
             }
 
             name_parts = student_data["name"].split()
@@ -15427,6 +15564,19 @@ def coach_students():
                 else "V"
             )
 
+            health_row = {key: student_data[key] for key in (
+                "license", "name", "gender", "birthdate", "classroom", "timeclass",
+                "height", "weight", *HEALTH_BOOK_FIELDS
+            )}
+            health_row["classroom"] = normalize_student_classroom_web(student_data["classroom"])
+            health_rows.append(health_row)
+            if (
+                selected_timeclass != "all"
+                and str(student.get("timeclass") or "").strip()
+                != selected_timeclass
+            ):
+                continue
+
             rows.append(student_data)
 
         rows.sort(
@@ -15434,6 +15584,8 @@ def coach_students():
                 item.get("name") or ""
             ).lower()
         )
+
+        health_rows.sort(key=lambda item: remove_accents(item.get("name") or "").lower())
 
         coach_class_label = (
             "Tất cả lớp"
@@ -15445,6 +15597,7 @@ def coach_students():
             "coach_students.html",
             coach=coach,
             rows=rows,
+            health_rows=health_rows,
             coach_class_label=coach_class_label,
             selected_timeclass=selected_timeclass,
             active_page="coach_students"
@@ -15458,6 +15611,7 @@ def coach_students():
             "coach_students.html",
             coach=coach,
             rows=[],
+            health_rows=[],
             coach_class_label=(
                 "Tất cả lớp"
                 if coach_classroom == "*"
@@ -15466,6 +15620,7 @@ def coach_students():
             selected_timeclass=selected_timeclass,
             active_page="coach_students"
         )
+
 
 
 # =========================================================
@@ -15788,6 +15943,8 @@ def student_portal_info():
         "student_portal_info.html",
 
         student=student,
+        health_labels=HEALTH_BOOK_FIELDS,
+        health_results={key: health_book_decode(student.get(key)) for key in HEALTH_BOOK_FIELDS},
         unread_count=unread_count,
 
         photo_url=photo_url,
@@ -20885,16 +21042,17 @@ def register_attendance(app, supabase, is_active):
         return {"role": "HLV Trưởng", "coach_code": "kiosk:" + device[:16]}
 
     def kiosk_slots(day):
-        # Thời gian cho phép điểm danh: 17h cho ca tối, 08h30 cuối tuần.
-        # Khoảng thời gian nửa mở [start, end) để không trùng 19h30.
+        # Giờ mở điểm danh (giờ Việt Nam), khác giờ tập hiển thị.
+        # Ca 1 hết phút 19:15, chuyển ca đúng 19:16; ca 2 đóng 21:20.
+        # Khoảng thời gian nửa mở [start, end); ca sáng đóng đúng 11:00.
         weekday = day.weekday() + 2
         slots = []
         if weekday in (7, 8):
-            slots.append(("weekend", 1, "08:30", "10:30", "08:30 – 10:30"))
+            slots.append(("weekend", 1, "08:00", "11:00", "08:30 – 10:30"))
         if weekday in (2, 4, 6, 3, 5, 7):
             cls = "246" if weekday in (2, 4, 6) else "357"
-            slots.extend([(cls, 1, "17:00", "19:30", "Ca 1 · 18:00 – 19:30"),
-                          (cls, 2, "19:30", "21:00", "Ca 2 · 19:30 – 21:00")])
+            slots.extend([(cls, 1, "17:00", "19:16", "Ca 1 · 18:00 – 19:30"),
+                          (cls, 2, "19:16", "21:20", "Ca 2 · 19:30 – 21:00")])
         def at(value):
             hour, minute = map(int, value.split(":"))
             return datetime(day.year, day.month, day.day, hour, minute, tzinfo=VN_TZ)

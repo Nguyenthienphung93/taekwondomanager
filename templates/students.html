@@ -619,6 +619,11 @@
             </div>
         </div>
 
+        <div class="detail-section-title">Sổ sức khỏe</div>
+        <div class="detail-card">
+            <div id="adminHealthBox" class="admin-health-grid" aria-live="polite"></div>
+        </div>
+
         <div class="detail-section-title">Hoạt động</div>
 
         <div class="detail-bottom-grid">
@@ -1043,9 +1048,48 @@ function detailRow(label, field, value, license) {
         </div>
     `;
 }
+function renderAdminHealth(student, health) {
+    const box = document.getElementById("adminHealthBox");
+    box.textContent = "";
+    function addTile(label, value, rating) {
+        const tile = document.createElement("div");
+        tile.className = "admin-health-tile";
+        const title = document.createElement("div");
+        title.className = "admin-health-label";
+        title.textContent = label;
+        const content = document.createElement("div");
+        content.className = "admin-health-value";
+        content.textContent = value;
+        tile.appendChild(title);
+        tile.appendChild(content);
+        if (rating !== undefined) {
+            const badge = document.createElement("span");
+            badge.className = "admin-health-grade";
+            badge.dataset.grade = rating || "";
+            badge.textContent = rating || "Chưa đánh giá";
+            tile.appendChild(badge);
+        }
+        box.appendChild(tile);
+    }
+    function measurement(value, unit) {
+        return value === null || value === undefined || String(value).trim() === ""
+            ? "Chưa cập nhật" : String(value) + " " + unit;
+    }
+    addTile("Chiều cao", measurement(student.height, "cm"));
+    addTile("Cân nặng", measurement(student.weight, "kg"));
+    const fields = {endurance:"Sức bền", strength:"Sức mạnh", agility:"Độ linh hoạt", flexibility:"Độ dẻo"};
+    Object.keys(fields).forEach(key => {
+        const entry = (health || {})[key] || {};
+        addTile(fields[key], entry.test || "Chưa có bài kiểm tra", entry.rating || "");
+    });
+}
+
+let adminDetailRequest = 0;
 async function openStudentDetail() {
     if (!selectedStudentLicense) return;
 
+    const requestId = ++adminDetailRequest;
+    const requestedLicense = selectedStudentLicense;
     const modal = document.getElementById("studentDetailModal");
     modal.style.display = "flex";
 
@@ -1054,10 +1098,13 @@ async function openStudentDetail() {
     document.getElementById("clubInfoBox").innerHTML = "";
     document.getElementById("examHistoryBox").innerHTML = "";
     document.getElementById("activityHistoryBox").innerHTML = "";
+    document.getElementById("adminHealthBox").textContent = "Đang tải...";
 
     try {
-        const res = await fetch("/api/student-detail/" + encodeURIComponent(selectedStudentLicense));
+        const res = await fetch("/api/student-detail/" + encodeURIComponent(requestedLicense));
+        if (!res.ok) throw new Error("Không tải được thông tin hội viên");
         const data = await res.json();
+        if (requestId !== adminDetailRequest) return;
 
         const s = data.student || {};
         const results = data.results || [];
@@ -1087,17 +1134,21 @@ async function openStudentDetail() {
             ${detailRow("CLB", "clup", s.clup, license)}
         `;
 
+        renderAdminHealth(s, data.health);
         renderExamHistory(results);
         renderActivityHistory(activities);
         bindDetailEditButtons();
 
     } catch (err) {
+        if (requestId !== adminDetailRequest) return;
+        document.getElementById("adminHealthBox").textContent = "Không tải được sổ sức khỏe";
         document.getElementById("detailStudentName").textContent = "Lỗi tải dữ liệu";
         console.error(err);
     }
 }
 
 function closeStudentDetail() {
+    ++adminDetailRequest;
     document.getElementById("studentDetailModal").style.display = "none";
 }
 
@@ -2545,6 +2596,23 @@ document.addEventListener("DOMContentLoaded", function () {
         width: 100%;
     }
 }
+
+.admin-health-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.admin-health-tile { background:#fff; border:1px solid #e1e6ed; border-radius:12px; padding:12px 14px; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.admin-health-label { font-weight:800; font-size:12px; color:#64748b; }
+.admin-health-value { font-weight:800; color:#142e4e; font-size:15px; overflow-wrap:anywhere; }
+.admin-health-grade { display:inline-block; padding:5px 10px; border-radius:7px; background:#e8edf3; color:#475569; font-size:12px; font-weight:800; }
+.admin-health-grade[data-grade="Rất tốt"] { background:#14532d; color:#fff; }
+.admin-health-grade[data-grade="Tốt"] { background:#15803d; color:#fff; }
+.admin-health-grade[data-grade="Khá tốt"] { background:#4d7c0f; color:#fff; }
+.admin-health-grade[data-grade="Khá"] { background:#a3e635; color:#1a2e05; }
+.admin-health-grade[data-grade="Trung bình khá"] { background:#fde047; color:#422006; }
+.admin-health-grade[data-grade="Trung bình"] { background:#fbbf24; color:#422006; }
+.admin-health-grade[data-grade="Trung bình Yếu"] { background:#fb923c; color:#431407; }
+.admin-health-grade[data-grade="Yếu"] { background:#dc2626; color:#fff; }
+.admin-health-grade[data-grade="Rất yếu"] { background:#991b1b; color:#fff; }
+@media(max-width:700px) { .admin-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:420px) { .admin-health-grid { grid-template-columns:1fr; } }
 </style>
 
 {% endblock %}

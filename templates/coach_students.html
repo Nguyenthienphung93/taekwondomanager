@@ -511,6 +511,57 @@
             font-size: 11px;
         }
     }
+
+    .coach-measurements { grid-column:1/-1; padding:12px; border:1px solid #c9ddf5; border-radius:16px; background:#f0f6ff; }
+    .coach-measurements-head { color:#154991; font-size:14px; font-weight:850; margin-bottom:10px; }
+    .coach-measurements-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .coach-measurements-grid .detail-item { background:#fff; min-width:0; overflow-wrap:anywhere; }
+    .coach-measurements-grid .detail-item b { color:#164e91; font-size:17px; }
+    .health-test-name { font-size:13px!important; text-transform:none!important; letter-spacing:0!important; margin-top:5px; color:#475569!important; }
+    .health-grade { display:inline-block!important; border-radius:7px; padding:4px 9px; background:#eef2f7; color:#334155!important; }
+    .health-rating-select { font-weight:850!important; }
+    .health-grade[data-grade="Rất tốt"], .health-book-table select.health-rating-select[data-grade="Rất tốt"], .health-rating-select option[data-grade="Rất tốt"] { background-color:#14532d; color:#ffffff!important; border-color:#14532d; }
+    .health-grade[data-grade="Tốt"], .health-book-table select.health-rating-select[data-grade="Tốt"], .health-rating-select option[data-grade="Tốt"] { background-color:#15803d; color:#ffffff!important; border-color:#15803d; }
+    .health-grade[data-grade="Khá tốt"], .health-book-table select.health-rating-select[data-grade="Khá tốt"], .health-rating-select option[data-grade="Khá tốt"] { background-color:#4d7c0f; color:#ffffff!important; border-color:#4d7c0f; }
+    .health-grade[data-grade="Khá"], .health-book-table select.health-rating-select[data-grade="Khá"], .health-rating-select option[data-grade="Khá"] { background-color:#a3e635; color:#1a2e05!important; border-color:#a3e635; }
+    .health-grade[data-grade="Trung bình khá"], .health-book-table select.health-rating-select[data-grade="Trung bình khá"], .health-rating-select option[data-grade="Trung bình khá"] { background-color:#fde047; color:#422006!important; border-color:#fde047; }
+    .health-grade[data-grade="Trung bình"], .health-book-table select.health-rating-select[data-grade="Trung bình"], .health-rating-select option[data-grade="Trung bình"] { background-color:#fbbf24; color:#422006!important; border-color:#fbbf24; }
+    .health-grade[data-grade="Trung bình Yếu"], .health-book-table select.health-rating-select[data-grade="Trung bình Yếu"], .health-rating-select option[data-grade="Trung bình Yếu"] { background-color:#fb923c; color:#431407!important; border-color:#fb923c; }
+    .health-grade[data-grade="Yếu"], .health-book-table select.health-rating-select[data-grade="Yếu"], .health-rating-select option[data-grade="Yếu"] { background-color:#dc2626; color:#ffffff!important; border-color:#dc2626; }
+    .health-grade[data-grade="Rất yếu"], .health-book-table select.health-rating-select[data-grade="Rất yếu"], .health-rating-select option[data-grade="Rất yếu"] { background-color:#991b1b; color:#ffffff!important; border-color:#991b1b; }
+    .health-open { height:44px; padding:0 15px; border:1px solid #15803d; border-radius:11px; background:#15803d; color:white; font:inherit; font-weight:850; cursor:pointer; white-space:nowrap; }
+    #healthBookModal .student-modal-box { box-sizing:border-box; width:min(1700px,100%); max-height:calc(100vh - 36px); display:flex; flex-direction:column; overflow:hidden; padding:18px; }
+    .health-book-title { margin:0 42px 12px 0; color:#123766; }
+    .health-book-controls { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:0 0 12px; }
+    .health-book-controls label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:850; color:#475569; }
+    .health-book-controls select,.health-book-controls input { height:40px; border:1px solid #cbd5e1; border-radius:9px; padding:0 10px; font:inherit; min-width:130px; background:#fff; color:#0f172a; }
+    .health-book-controls .health-search { flex:1 1 200px; min-width:140px; }
+    .health-book-table-wrap { min-height:0; overflow:auto; flex:1 1 auto; border:1px solid #dbe5ef; border-radius:12px; }
+    .health-book-table { border-collapse:separate; border-spacing:0; width:100%; min-width:1440px; font-size:13px; color:#0f172a; }
+    .health-book-table th,.health-book-table td { padding:9px 10px; text-align:left; border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; vertical-align:middle; }
+    .health-book-table th { position:sticky; top:0; z-index:2; background:#eaf2fd; color:#163c71; font-weight:850; }
+    .health-book-table tbody tr:nth-child(even) td { background:#f8fafc; }
+    .health-book-table tr.health-dirty td { background:#fffbeb; }
+    .health-book-table tbody tr.health-error td { background:#fff1f2; }
+    .health-book-table td:nth-child(1),.health-book-table td:nth-child(2) { white-space:nowrap; }
+    .health-book-table th:nth-child(1),.health-book-table td:nth-child(1) { position:sticky; left:0; box-sizing:border-box; min-width:145px; max-width:145px; width:145px; }
+    .health-book-table th:nth-child(2),.health-book-table td:nth-child(2) { position:sticky; left:145px; min-width:175px; width:175px; }
+    .health-book-table td:nth-child(-n+2) { background:white; z-index:1; }
+    .health-book-table th:nth-child(-n+2) { z-index:3; }
+    .health-book-table input,.health-book-table select { box-sizing:border-box; width:100%; min-width:77px; height:36px; padding:5px 7px; color:#0f172a; background:#fff; border:1px solid #cbd5e1; border-radius:7px; font:inherit; }
+    .health-book-table input:focus,.health-book-table select:focus { outline:2px solid #93c5fd; }
+    .health-test-cell { min-width:158px; }
+    .health-test-cell input { margin-bottom:5px; }
+    .health-header-test { display:flex; gap:4px; align-items:center; margin-top:6px; }
+    .health-header-test input { min-width:100px; }
+    .health-apply { height:36px; padding:0 7px; border:1px solid #b5ccec; border-radius:7px; background:white; color:#154991; font:inherit; font-weight:800; cursor:pointer; }
+    .health-book-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
+    .health-book-status { color:#475569; font-size:13px; font-weight:750; overflow-wrap:anywhere; }
+    .health-book-save { border:0; border-radius:10px; background:#15803d; color:#fff; font:inherit; font-weight:850; padding:12px 20px; cursor:pointer; }
+    .health-book-save:disabled,.health-apply:disabled { opacity:.5; cursor:not-allowed; }
+    .health-book-empty { padding:26px!important; color:#64748b; text-align:center!important; }
+    @media(max-width:620px) { .health-open { margin-top:10px; width:100%; } #healthBookModal { padding:6px; } #healthBookModal .student-modal-box { max-height:calc(100vh - 12px); padding:12px; } .health-book-table th:nth-child(-n+2),.health-book-table td:nth-child(-n+2) { position:static; } .health-book-table th:nth-child(-n+2) { position:sticky; top:0; } }
+
 </style>
 {% endblock %}
 
@@ -571,6 +622,7 @@
                 <option value="Ca 2" {{ 'selected' if selected_timeclass == 'Ca 2' else '' }}>Ca 2</option>
             </select>
         </form>
+        <button type="button" class="health-open" id="healthBookOpen" onclick="openHealthBook()"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Sổ sức khỏe</button>
     </div>
 
     {% if rows %}
@@ -647,12 +699,58 @@
             <div class="detail-item"><span>Ngày sinh</span><b id="detailBirthdate">—</b></div>
             <div class="detail-item"><span>Năm sinh</span><b id="detailBirthYear">—</b></div>
             <div class="detail-item"><span>Cấp đai hiện tại</span><b id="detailBelt">—</b></div>
+            <div class="coach-measurements">
+                <div class="coach-measurements-head">Sổ sức khỏe</div>
+                <div class="coach-measurements-grid">
+                    <div class="detail-item"><span>Chiều cao</span><b id="detailHeight">—</b></div>
+                    <div class="detail-item"><span>Cân nặng</span><b id="detailWeight">—</b></div>
+                    {% for key,label in [('endurance','Sức bền'),('strength','Sức mạnh'),('agility','Độ linh hoạt'),('flexibility','Độ dẻo')] %}
+                    <div class="detail-item">
+                        <span>{{ label }}</span><span class="health-test-name" id="detailTest-{{ key }}">Chưa có bài kiểm tra</span>
+                        <b class="health-grade" id="detailGrade-{{ key }}">Chưa đánh giá</b>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
             <div class="detail-item"><span>Lớp</span><b id="detailClassroom">—</b></div>
             <div class="detail-item"><span>Ca học</span><b id="detailTimeclass">—</b></div>
             <div class="detail-item"><span>Câu lạc bộ</span><b id="detailClub">—</b></div>
             <div class="detail-item"><span>Địa chỉ</span><b id="detailAddress">—</b></div>
             <div class="detail-item"><span>Gia đình</span><b id="detailFamily">—</b></div>
             <div class="detail-item"><span>Trạng thái</span><b id="detailActive">Đang hoạt động</b></div>
+        </div>
+    </div>
+</div>
+
+<div class="student-modal" id="healthBookModal" onclick="if(event.target===this) closeHealthBook()">
+    <div class="student-modal-box" role="dialog" aria-modal="true" aria-labelledby="healthBookTitle">
+        <button id="healthBookClose" type="button" class="student-modal-close" onclick="closeHealthBook()" aria-label="Đóng">×</button>
+        <h2 id="healthBookTitle" class="health-book-title"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Sổ sức khỏe</h2>
+        <div class="health-book-controls">
+            <label>Lớp<select id="healthClass"></select></label>
+            <label>Ca<select id="healthShift"><option value="">Tất cả ca</option><option>Ca 1</option><option>Ca 2</option></select></label>
+            <label class="health-search">Tìm võ sinh<input id="healthSearch" placeholder="Họ tên / Mã HV" autocomplete="off"></label>
+            <span id="healthCount" class="health-book-status"></span>
+        </div>
+        <div class="health-book-table-wrap" tabindex="0" aria-label="Bảng số đo và đánh giá thể lực">
+            <table class="health-book-table">
+                <thead><tr>
+                    <th>Mã HV</th><th>Tên</th><th>Giới tính</th><th>Ngày sinh</th><th>Chiều cao (cm)</th><th>Cân nặng (kg)</th>
+                    {% for key,label in [('endurance','Sức bền'),('strength','Sức mạnh'),('agility','Độ linh hoạt'),('flexibility','Độ dẻo')] %}
+                    <th>{{ label }}
+                        <div class="health-header-test">
+                            <input id="healthHeader-{{ key }}" aria-label="Bài kiểm tra {{ label }}" maxlength="120" placeholder="Bài kiểm tra" value="{{ 'Hít đất' if key == 'strength' else '' }}">
+                            <button class="health-apply" type="button" onclick="applyHealthTest('{{ key }}')" title="Áp dụng bài kiểm tra cho các võ sinh đang hiển thị" aria-label="Áp dụng bài kiểm tra {{ label }}">Áp dụng</button>
+                        </div>
+                    </th>
+                    {% endfor %}
+                </tr></thead>
+                <tbody id="healthBookRows"></tbody>
+            </table>
+        </div>
+        <div class="health-book-footer">
+            <span class="health-book-status" id="healthBookStatus" role="status">Chưa có thay đổi.</span>
+            <button class="health-book-save" type="button" id="healthBookSave" onclick="saveHealthBook()" disabled><i class="fa-solid fa-check" aria-hidden="true"></i> Lưu thay đổi</button>
         </div>
     </div>
 </div>
@@ -745,7 +843,182 @@ function getActiveLabel(value) {
         : (value || "—");
 }
 
+
+const healthRoster = {{ health_rows|default([])|tojson }};
+const healthSaveUrl = {{ url_for('coach_health_book_save')|tojson }};
+const healthToken = {{ session.get('coach_measurements_csrf','')|tojson }};
+const healthFields = {endurance:'Sức bền',strength:'Sức mạnh',agility:'Độ linh hoạt',flexibility:'Độ dẻo'};
+const healthRatings = ['Rất tốt', 'Tốt', 'Khá tốt', 'Khá', 'Trung bình khá', 'Trung bình', 'Trung bình Yếu', 'Yếu', 'Rất yếu'];
+const healthDrafts = new Map(), healthErrors = new Map();
+let healthBusy = false, healthVisible = [];
+const healthById = id => document.getElementById(id);
+
+function healthMeasurementText(value, unit) {
+    return value == null || value === '' ? '—' : String(value) + ' ' + unit;
+}
+function refreshHealthDetail(student) {
+    setStudentDetailText('detailHeight',healthMeasurementText(student.height,'cm'));
+    setStudentDetailText('detailWeight',healthMeasurementText(student.weight,'kg'));
+    Object.keys(healthFields).forEach(key=>{
+        const record=student[key] || {};
+        healthById('detailTest-'+key).textContent=record.test || 'Chưa có bài kiểm tra';
+        const grade=healthById('detailGrade-'+key);
+        grade.textContent=record.rating || 'Chưa đánh giá';
+        grade.dataset.grade=record.rating || '';
+    });
+}
+function healthRecord(student,key) {
+    const draft=healthDrafts.get(student.license);
+    return draft && Object.prototype.hasOwnProperty.call(draft,key) ? draft[key] : student[key];
+}
+function healthUpdateStatus(message) {
+    const count=healthDrafts.size;
+    healthById('healthBookStatus').textContent=message || (count ? count+' võ sinh có thay đổi chưa lưu.' : 'Chưa có thay đổi.');
+    healthById('healthBookSave').disabled=healthBusy || !count;
+}
+function healthMark(student,key,value,tr) {
+    let changes=healthDrafts.get(student.license) || {};
+    const baseline=student[key];
+    const comparable = v => typeof v==='object' && v!==null ? JSON.stringify({test:v.test||'',rating:v.rating||''}) : String(v==null?'':v).replace(',','.');
+    const equal = key==='height'||key==='weight' ? (
+        String(value??'').trim()==='' ? baseline==null||baseline==='' : baseline!=null && baseline!=='' && Number(String(value).replace(',','.'))===Number(baseline)
+    ) : comparable(value)===comparable(baseline || {test:'',rating:''});
+    if(equal) delete changes[key]; else changes[key]=value;
+    if(Object.keys(changes).length) healthDrafts.set(student.license,changes); else healthDrafts.delete(student.license);
+    healthErrors.delete(student.license);
+    if(tr){tr.classList.toggle('health-dirty',healthDrafts.has(student.license));tr.classList.remove('health-error');tr.removeAttribute('title');}
+    healthUpdateStatus();
+}
+function healthNode(tag,text) {
+    const el=document.createElement(tag); if(text!=null) el.textContent=text; return el;
+}
+function healthInput(value, label, maxlength, decimal) {
+    const input=healthNode('input');input.type='text';input.value=value==null?'':value;
+    input.maxLength=maxlength;input.autocomplete='off';input.setAttribute('aria-label',label);
+    if(decimal) input.inputMode='decimal';
+    return input;
+}
+function renderHealthBook() {
+    const tbody=healthById('healthBookRows'), filter=healthById('healthClass').value,
+          shift=healthById('healthShift').value, search=normalizeCoachSearchText(healthById('healthSearch').value);
+    healthVisible=healthRoster.filter(s=>(!filter || (s.classroom || 'Chưa gán lớp')===filter) && (!shift||s.timeclass===shift) &&
+        (!search||normalizeCoachSearchText(s.name+' '+s.license).includes(search)));
+    healthById('healthCount').textContent=healthVisible.length+' võ sinh';
+    const fragment=document.createDocumentFragment();
+    healthVisible.forEach(student=>{
+        const tr=healthNode('tr');tr.classList.toggle('health-dirty',healthDrafts.has(student.license));
+        if(healthErrors.has(student.license)){tr.classList.add('health-error');tr.title=healthErrors.get(student.license);}
+        [student.license,student.name,student.gender,student.birthdate].forEach(v=>tr.appendChild(healthNode('td',v||'—')));
+        ['height','weight'].forEach(key=>{
+            const td=healthNode('td'), input=healthInput(healthRecord(student,key),student.name+' '+(key==='height'?'chiều cao':'cân nặng'),5,true);
+            input.addEventListener('input',()=>healthMark(student,key,input.value.trim(),tr));
+            td.appendChild(input);tr.appendChild(td);
+        });
+        Object.keys(healthFields).forEach(key=>{
+            const td=healthNode('td');td.className='health-test-cell';
+            const record=healthRecord(student,key)||{};
+            const input=healthInput(record.test,student.name+' bài kiểm tra '+healthFields[key],120,false);
+            input.placeholder='Bài kiểm tra';
+            const select=healthNode('select');select.setAttribute('aria-label',student.name+' đánh giá '+healthFields[key]);select.className='health-rating-select';
+            ['',...healthRatings].forEach(v=>{const opt=healthNode('option',v||'Chưa đánh giá');opt.value=v;opt.dataset.grade=v;select.appendChild(opt);});
+            select.value=record.rating||'';
+            const paintGrade=()=>{select.dataset.grade=select.value;};
+            paintGrade();
+            input.addEventListener('change',()=>{
+                const old=healthRecord(student,key)||{};
+                if(input.value.trim()!==(old.test||'')) select.value='';
+                paintGrade();
+                healthMark(student,key,{test:input.value.trim(),rating:select.value},tr);
+            });
+            select.addEventListener('change',()=>{
+                if(select.value && !input.value.trim()) {
+                    const header=healthById('healthHeader-'+key).value.trim();
+                    if(header) input.value=header;
+                    else {select.value='';paintGrade();healthUpdateStatus('Nhập bài kiểm tra '+healthFields[key]+' trước khi đánh giá.');input.focus();return;}
+                }
+                paintGrade();
+                healthMark(student,key,{test:input.value.trim(),rating:select.value},tr);
+            });
+            td.append(input,select);tr.appendChild(td);
+        });
+        fragment.appendChild(tr);
+    });
+    if(!healthVisible.length){const tr=healthNode('tr'),td=healthNode('td','Không có võ sinh phù hợp.');td.colSpan=10;td.className='health-book-empty';tr.appendChild(td);fragment.appendChild(tr);}
+    tbody.replaceChildren(fragment);
+    healthUpdateStatus();
+}
+function applyHealthTest(key) {
+    if(healthBusy||!healthVisible.length) return;
+    const test=healthById('healthHeader-'+key).value.trim();
+    if(!test){healthUpdateStatus('Nhập tên bài kiểm tra trước khi áp dụng.');return;}
+    const changed=healthVisible.filter(s=>(healthRecord(s,key)||{}).test!==test);
+    const reset=changed.filter(s=>(healthRecord(s,key)||{}).rating).length;
+    if(reset && !confirm('Đổi bài kiểm tra sẽ bỏ '+reset+' đánh giá cũ của bài khác. Tiếp tục?')) return;
+    changed.forEach(s=>healthMark(s,key,{test:test,rating:''}));
+    renderHealthBook();
+}
+function openHealthBook() {
+    healthById('healthBookModal').classList.add('show');document.body.style.overflow='hidden';renderHealthBook();healthById('healthClass').focus();
+}
+function closeHealthBook() {
+    if(healthBusy) return;
+    if(healthDrafts.size && !confirm('Còn thay đổi chưa lưu. Đóng bảng và giữ tạm dữ liệu trên trang này?')) return;
+    healthById('healthBookModal').classList.remove('show');document.body.style.overflow='';healthById('healthBookOpen').focus();
+}
+function healthSetBusy(busy) {
+    healthBusy=busy;
+    healthById('healthBookModal').querySelectorAll('input,select,button').forEach(el=>el.disabled=busy);
+    healthById('healthBookSave').disabled=busy||!healthDrafts.size;
+}
+function healthUpdateCard(student,fields) {
+    Object.assign(student,fields);
+    document.querySelectorAll('.student-card').forEach(card=>{
+        const data=JSON.parse(card.getAttribute('data-student')||'{}');
+        if(data.license===student.license){Object.assign(data,fields);card.setAttribute('data-student',JSON.stringify(data));}
+    });
+}
+async function saveHealthBook(){
+    if(healthBusy||!healthDrafts.size)return;
+    const changes=Array.from(healthDrafts,([license,fields])=>({license,fields}));
+    // Kiểm tra toàn bộ nháp trước khi gửi đợt đầu.
+    for(const row of changes) for(const [key,value] of Object.entries(row.fields)){
+        if(key==='height'||key==='weight'){
+            const v=String(value??'').trim();
+            if(v && (!/^[0-9]{1,3}([.,][0-9])?$/.test(v)||Number(v.replace(',','.'))<=0)){healthUpdateStatus(row.license+': số đo không hợp lệ (tối đa 1 chữ số thập phân).');return;}
+        }else if(value.rating&&!value.test){healthUpdateStatus(row.license+': thiếu tên bài kiểm tra.');return;}
+    }
+    healthSetBusy(true);let saved=0,fail=0,message='';
+    try{
+        for(let i=0;i<changes.length;i+=10){
+            healthUpdateStatus('Đang lưu '+Math.min(i+10,changes.length)+' / '+changes.length+' võ sinh…');
+            const response=await fetch(healthSaveUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Coach-Measurements-CSRF':healthToken},body:JSON.stringify({changes:changes.slice(i,i+10)})});
+            const data=await response.json();
+            if(!response.ok||!data.ok||!Array.isArray(data.results))throw new Error(data.message||'Máy chủ không thể lưu.');
+            data.results.forEach(r=>{
+                if(r.ok){
+                    const student=healthRoster.find(s=>s.license===r.license);
+                    if(student)healthUpdateCard(student,r.fields);
+                    healthDrafts.delete(r.license);healthErrors.delete(r.license);saved++;
+                }else{healthErrors.set(r.license,r.message||'Lỗi lưu');fail++;}
+            });
+        }
+    }catch(e){message=e.message||'Lỗi kết nối.';}
+    finally{healthSetBusy(false);renderHealthBook();
+        healthUpdateStatus('Đã lưu '+saved+' võ sinh.'+(healthDrafts.size?' Còn '+healthDrafts.size+' chưa lưu.':'')+(fail?' '+fail+' dòng lỗi.':'')+(message?' '+message:''));}
+}
+(function(){
+    const select=healthById('healthClass');
+    const option=healthNode('option','Tất cả lớp');option.value='';select.appendChild(option);
+    const classes=Array.from(new Set(healthRoster.map(s=>s.classroom||'Chưa gán lớp'))).sort();
+    classes.forEach(name=>{const opt=healthNode('option',name);opt.value=name;select.appendChild(opt);});
+    if(classes.length===1)select.value=classes[0];
+    ['healthClass','healthShift'].forEach(id=>healthById(id).addEventListener('change',renderHealthBook));
+    healthById('healthSearch').addEventListener('input',renderHealthBook);
+    window.addEventListener('beforeunload',e=>{if(healthDrafts.size){e.preventDefault();e.returnValue='';}});
+})();
+
 function openStudentDetail(card) {
+    if (document.getElementById("healthBookModal").classList.contains("show")) return;
     const modal = document.getElementById("studentDetailModal");
     if (!modal || !card) return;
 
@@ -756,6 +1029,7 @@ function openStudentDetail(card) {
         return;
     }
 
+    refreshHealthDetail(student);
     setStudentDetailText("detailName", student.name);
     setStudentDetailText("detailLicense", student.license ? `Mã HV: ${student.license}` : "Mã HV: —");
     setStudentDetailText("detailGender", student.gender);
@@ -792,6 +1066,7 @@ function openStudentDetail(card) {
 }
 
 function closeStudentDetail() {
+    if (document.getElementById("healthBookModal").classList.contains("show")) return;
     const modal = document.getElementById("studentDetailModal");
     if (!modal) return;
     modal.classList.remove("show");
@@ -805,7 +1080,9 @@ function closeStudentDetailFromBackdrop(event) {
 }
 
 document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") closeStudentDetail();
+    if (event.key !== "Escape") return;
+    if (document.getElementById("healthBookModal").classList.contains("show")) closeHealthBook();
+    else closeStudentDetail();
 });
 </script>
 {% endblock %}
