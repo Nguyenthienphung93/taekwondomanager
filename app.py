@@ -16206,6 +16206,40 @@ def student_avatar_upload():
         url_for("student_portal_info")
     )
 
+@app.template_filter("feedback_datetime_vn")
+def feedback_datetime_vn(value):
+    raw = str(value or "").strip()
+    if not raw:
+        return "—"
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone(timedelta(hours=7)))
+        return dt.strftime("%d/%m/%Y %H:%M")
+    except (ValueError, TypeError):
+        return raw
+
+
+@app.get("/feedback/pending-count")
+def admin_feedback_pending_count():
+    """Count outstanding messages from both inbox sources; admin only."""
+    if not is_admin_logged_in():
+        return jsonify(ok=False), 403, {"Cache-Control": "no-store, private"}
+    try:
+        avatar_result = (supabase.table(STUDENT_FEEDBACK_TABLE)
+                         .select("id", count="exact").eq("status", "pending")
+                         .limit(1).execute())
+        if avatar_result.count is None:
+            raise RuntimeError("Missing feedback count")
+        return_count = app.extensions["attendance_return_feedback_count"]()
+        return jsonify(ok=True, count=int(avatar_result.count) + return_count), 200, {
+            "Cache-Control": "no-store, private"
+        }
+    except Exception as exc:
+        app.logger.warning("Cannot count pending feedback (%s)", type(exc).__name__)
+        return jsonify(ok=False), 503, {"Cache-Control": "no-store, private"}
+
+
 @app.get("/feedback")
 def admin_feedback():
     try:
@@ -20750,6 +20784,16 @@ def register_attendance(app, supabase, is_active):
         return rows
 
     app.extensions["attendance_return_feedback_reader"] = attendance_return_feedback_rows
+
+    def attendance_return_feedback_count():
+        result = (_attendance_db().table("attendance_return_feedback")
+                  .select("id", count="exact").eq("status", "pending")
+                  .limit(1).execute())
+        if result.count is None:
+            raise RuntimeError("Missing attendance return feedback count")
+        return int(result.count)
+
+    app.extensions["attendance_return_feedback_count"] = attendance_return_feedback_count
 
     @app.post("/feedback/return/<feedback_id>/resolve")
     def admin_feedback_resolve_return(feedback_id):

@@ -58,7 +58,7 @@
                     <div class="feedback-item-title">{{ item.title }}</div>
                     <div class="feedback-item-meta">
                         <span>{{ item.student_license }}</span>
-                        <span>{{ item.created_at|datetime_vn }}</span>
+                        <span>{{ item.created_at|feedback_datetime_vn }}</span>
                     </div>
                 </a>
             {% else %}
@@ -85,7 +85,7 @@
                     </div>
                     <div class="summary-box">
                         <span>Thời gian gửi</span>
-                        <b>{{ selected_feedback.created_at|datetime_vn }}</b>
+                        <b>{{ selected_feedback.created_at|feedback_datetime_vn }}</b>
                     </div>
                 </div>
 
