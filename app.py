@@ -16654,7 +16654,7 @@ def student_portal_fees():
         "status_class": "fee-due-casual",
         "title": "Chưa có dữ liệu tháng trước",
         "main": "Võ sinh tạm ngưng tập",
-        "sub": "Nhanh chóng đóng phí để tiếp tục tập luyện nhé.",
+        "sub": "Học viên nhanh chóng hoàn tất phí để tiếp tục tập luyện nhé.",
         "paid_date": "—",
         "due_date": "—",
         "days_text": "—",
