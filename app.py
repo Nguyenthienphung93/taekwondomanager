@@ -650,6 +650,7 @@ def update_admin_last_login(admin_id):
         )
 
 ADMIN_PUBLIC_ENDPOINTS = {
+    "member_lookup",
     "admin_login",
     "static",
     "index",
@@ -21555,6 +21556,111 @@ def register_attendance(app, supabase, is_active):
 
 
 register_attendance(app, supabase, is_active)
+
+
+# ======================== TRA CỨU MÃ HỘI VIÊN ========================
+# Public, không đăng nhập. Chỉ trả duy nhất một hồ sơ khi khớp
+# họ tên đầy đủ và SĐT đăng ký; không trả danh sách/gợi ý.
+def member_lookup_phone(raw):
+    raw = str(raw or "").strip()
+    if not re.fullmatch(r"[+0-9 ().-]{8,32}", raw):
+        return ""
+    digits = re.sub(r"\D", "", raw)
+    if digits.startswith("0084"):
+        digits = "0" + digits[4:]
+    elif digits.startswith("84") and len(digits) >= 11:
+        digits = "0" + digits[2:]
+    return digits if 8 <= len(digits) <= 15 else ""
+
+
+def member_lookup_allowed():
+    """Giới hạn chung giữa các Gunicorn worker cùng máy; không tin header IP từ khách."""
+    import sqlite3
+    import tempfile
+    import time
+    key = hashlib.sha256(str(BASE_DIR).encode("utf-8")).hexdigest()[:16]
+    root = Path(tempfile.gettempdir()) / ("hhd-lookup-" + key)
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError("Invalid lookup rate directory")
+    if hasattr(os, "getuid") and (root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077):
+        raise RuntimeError("Unsafe lookup rate directory")
+    peer = hashlib.sha256(str(request.remote_addr or "unknown").encode()).hexdigest()
+    bucket = int(time.time()) // 60
+    with sqlite3.connect(str(root / "rate.sqlite3"), timeout=3) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS rate (bucket INTEGER NOT NULL, peer TEXT NOT NULL, hits INTEGER NOT NULL, PRIMARY KEY(bucket,peer))")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM rate WHERE bucket < ?", (bucket - 1,))
+        hits = conn.execute("SELECT COALESCE(SUM(hits),0) FROM rate WHERE bucket = ? AND peer = ?", (bucket, peer)).fetchone()[0]
+        total = conn.execute("SELECT COALESCE(SUM(hits),0) FROM rate WHERE bucket = ?", (bucket,)).fetchone()[0]
+        if hits >= 30 or total >= 90:
+            return False
+        conn.execute("INSERT INTO rate(bucket,peer,hits) VALUES(?,?,1) ON CONFLICT(bucket,peer) DO UPDATE SET hits=hits+1", (bucket, peer))
+        return True
+
+
+def member_lookup_match(name, phone):
+    normalized_name = normalize_student_duplicate_text_web(name)
+    matches = []
+    # Chỉ đọc các cột cần thiết, xử lý phân trang trên server.
+    # Không trả dữ liệu liên hệ hoặc danh sách xuống trình duyệt.
+    page_size = 500
+    offset = 0
+    while True:
+        rows = (supabase.table(STUDENT_TABLE)
+                .select("id,license,name,birthdate,gender,phonenumber")
+                .order("id").range(offset, offset + page_size - 1).execute().data or [])
+        for row in rows:
+            if (normalize_student_duplicate_text_web(row.get("name")) == normalized_name
+                    and member_lookup_phone(row.get("phonenumber")) == phone
+                    and str(row.get("license") or "").strip()):
+                matches.append(row)
+                if len(matches) > 1:
+                    return None
+        if len(rows) < page_size:
+            break
+        offset += page_size
+    if len(matches) != 1:
+        return None
+    row = matches[0]
+    return {key: str(row.get(key) or "").strip() for key in ("license", "name", "birthdate", "gender")}
+
+
+@app.route("/tracuu", methods=["GET", "POST"])
+def member_lookup():
+    from flask import make_response
+    result = None
+    message = ""
+    name = ""
+    status = 200
+    if request.method == "POST":
+        name = str(request.form.get("name", "")).strip()
+        phone = member_lookup_phone(request.form.get("phone", ""))
+        try:
+            allowed = member_lookup_allowed()
+            if not allowed:
+                message = "Có quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút."
+                status = 429
+            elif (len(name) > 150 or len(normalize_student_duplicate_text_web(name).split()) < 2
+                  or not phone):
+                message = "Vui lòng nhập đầy đủ họ tên và số điện thoại đã đăng ký tại CLB."
+                status = 400
+            else:
+                result = member_lookup_match(name, phone)
+                if result is None:
+                    message = "Không tìm thấy một hồ sơ khớp duy nhất. Vui lòng kiểm tra thông tin hoặc liên hệ CLB."
+        except Exception:
+            # Không ghi tên, SĐT, dữ liệu hội viên vào log.
+            app.logger.warning("Member lookup unavailable")
+            message = "Tra cứu tạm thời chưa khả dụng. Vui lòng thử lại sau."
+            status = 503
+    response = make_response(render_template("tracuu.html", result=result, query_name=name[:150], message=message), status)
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
 
 
 if __name__ == '__main__':
