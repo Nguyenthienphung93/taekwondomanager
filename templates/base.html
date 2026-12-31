@@ -594,6 +594,21 @@
         }
     }
 
+    /* Phản hồi đang chờ xử lý, kể cả khi menu thu gọn. */
+    #sidebar a.feedback-nav{position:relative}
+    #sidebar .feedback-nav .feedback-notification-count{
+        display:inline-flex!important;align-items:center;justify-content:center;
+        min-width:23px;height:23px;padding:0 5px;margin-left:auto;
+        box-sizing:border-box;border:1px solid #fecaca;border-radius:999px;
+        background:#dc2626;color:#fff;font-size:12px;font-weight:800;
+        line-height:1;flex-shrink:0;
+    }
+    #sidebar .feedback-nav .feedback-notification-count[hidden]{display:none!important}
+    #sidebar.collapsed .feedback-nav .feedback-notification-count{
+        position:absolute;top:3px;right:3px;z-index:3;margin:0;
+        min-width:18px;height:18px;font-size:10px;padding:0 3px;
+    }
+
 </style>
 </head>
 <body>
@@ -649,9 +664,11 @@
         <a href="/activities"><span class="mi">📅</span><span>Hoạt động</span></a>
         <a href="/reports"><span class="mi">📊</span><span>Báo cáo</span></a>
         <a href="/notifications"><span class="mi">🔔</span><span>Thông báo</span></a>
-        <a href="{{ url_for('admin_feedback') }}" data-tooltip="Phản hồi">
+        <a href="{{ url_for('admin_feedback') }}" class="feedback-nav" data-tooltip="Phản hồi">
             <span class="mi">📨</span>
             <span>Phản hồi</span>
+            <b id="feedbackNotificationCount" class="feedback-notification-count"
+               aria-label="Phản hồi đang chờ xử lý" hidden></b>
         </a>
 
         <div class="sidebar-section"></div>
@@ -1041,6 +1058,38 @@ document.addEventListener("DOMContentLoaded",function(){
         }
     });
 });
+</script>
+<script>
+(function(){
+    var badge = document.getElementById("feedbackNotificationCount");
+    if (!badge) return;
+    var busy = false;
+    function update(){
+        if (busy || document.hidden) return;
+        busy = true;
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", {{ url_for('admin_feedback_pending_count')|tojson }}, true);
+        xhr.timeout = 15000;
+        xhr.onload = function(){
+            busy = false;
+            if(xhr.status !== 200) return;
+            try{
+                var data = JSON.parse(xhr.responseText);
+                if(!data.ok || typeof data.count !== "number" || data.count < 0) return;
+                badge.textContent = data.count > 99 ? "99+" : String(data.count);
+                badge.setAttribute("aria-label", data.count + " phản hồi đang chờ xử lý");
+                badge.title = data.count + " phản hồi đang chờ xử lý";
+                if(data.count > 0) badge.removeAttribute("hidden");
+                else badge.setAttribute("hidden", "");
+            }catch(e){}
+        };
+        xhr.onerror = xhr.ontimeout = xhr.onabort = function(){busy = false;};
+        try{ xhr.send(); }catch(e){busy = false;}
+    }
+    update();
+    setInterval(update, 30000);
+    document.addEventListener("visibilitychange", update);
+})();
 </script>
 </body>
 </html>

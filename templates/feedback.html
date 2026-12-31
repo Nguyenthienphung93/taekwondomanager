@@ -34,12 +34,13 @@
 .feedback-placeholder{min-height:610px;display:flex;align-items:center;justify-content:center;text-align:center;color:#64748b;font-weight:850;padding:30px}
 @media(max-width:1000px){.feedback-layout{grid-template-columns:1fr}.feedback-items{max-height:360px}}
 @media(max-width:680px){.student-summary,.photo-compare{grid-template-columns:1fr}.feedback-actions{flex-direction:column}.feedback-btn{width:100%}}
+.return-notice{background:#f0fdf4;border:1px solid #b6e5c7;border-radius:15px;padding:20px;color:#14532d}.return-notice h3{margin:0 0 12px;font-size:21px}.return-notice p{line-height:1.65}.return-notice .student-summary{margin:16px 0}.return-notice .summary-box{background:white}
 </style>
 
 <div class="feedback-page-head">
     <div>
         <h1>📨 Phản hồi</h1>
-        <p>Tiếp nhận và xử lý yêu cầu từ học viên.</p>
+        <p>Tiếp nhận yêu cầu từ học viên và thông báo từ hệ thống.</p>
     </div>
 </div>
 
@@ -57,7 +58,7 @@
                     <div class="feedback-item-title">{{ item.title }}</div>
                     <div class="feedback-item-meta">
                         <span>{{ item.student_license }}</span>
-                        <span>{{ item.created_at|datetime_vn }}</span>
+                        <span>{{ item.created_at|feedback_datetime_vn }}</span>
                     </div>
                 </a>
             {% else %}
@@ -84,10 +85,28 @@
                     </div>
                     <div class="summary-box">
                         <span>Thời gian gửi</span>
-                        <b>{{ selected_feedback.created_at|datetime_vn }}</b>
+                        <b>{{ selected_feedback.created_at|feedback_datetime_vn }}</b>
                     </div>
                 </div>
 
+                {% if selected_feedback.feedback_type == "student_return" %}
+                <div class="return-notice">
+                    <h3>Võ sinh đã quay lại tập</h3>
+                    <p>Võ sinh <b>{{ selected_feedback.student_name }}</b> đã đi học trở lại ngày <b>{{ selected_feedback.attendance_date[8:10] }}/{{ selected_feedback.attendance_date[5:7] }}/{{ selected_feedback.attendance_date[:4] }}</b>.</p>
+                    <div class="student-summary">
+                        <div class="summary-box"><span>Lớp điểm danh</span><b>{{ {"246":"2 - 4 - 6","357":"3 - 5 - 7","weekend":"T7 - CN"}.get(selected_feedback.session_class, selected_feedback.session_class) }}</b></div>
+                        <div class="summary-box"><span>Ca tập</span><b>{{ "08:30 – 10:30" if selected_feedback.session_class == "weekend" else ("18:00 – 19:30" if selected_feedback.session_shift == 1 else "19:30 – 21:00") }}</b></div>
+                        <div class="summary-box"><span>Trạng thái</span><b>Đã kích hoạt lại khi điểm danh</b></div>
+                    </div>
+                    <p>Admin vui lòng liên hệ phụ huynh để cập nhật học phí/lệ phí. Hệ thống không tự thu hoặc ghi nhận đã đóng phí.</p>
+                </div>
+                <div class="feedback-actions">
+                    <form method="post" action="{{ url_for('admin_feedback_resolve_return', feedback_id=selected_feedback.id) }}">
+                        <input type="hidden" name="csrf" value="{{ return_feedback_csrf }}">
+                        <button type="submit" class="feedback-btn feedback-approve">✓ Đã xử lý</button>
+                    </form>
+                </div>
+                {% else %}
                 <div class="photo-compare">
                     <div class="photo-card">
                         <h3>Ảnh hiện tại</h3>
@@ -127,10 +146,11 @@
                         </button>
                     </form>
                 </div>
+                {% endif %}
             </div>
         {% else %}
             <div class="feedback-placeholder">
-                Chọn một phản hồi bên trái để xem ảnh hiện tại và ảnh mới.
+                Chọn một phản hồi bên trái để xem chi tiết.
             </div>
         {% endif %}
     </section>

@@ -69,6 +69,7 @@
 .att-grid .att-table th:not(.att-code):not(.att-name),.att-grid .att-table td:not(.att-code):not(.att-name){user-select:none;-webkit-user-select:none}
 .att-grid.att-dragging,.att-grid.att-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .att-grid:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.manual-tile .manual-return-badge{color:#9a3412;font-weight:800;font-size:12px;background:#fff1db;border-radius:6px;padding:3px 4px}.manual-return-badge[hidden]{display:none!important}
 </style>
 <section class="att-page">
   <h2><i class="fa-solid fa-calendar-check"></i> Bảng điểm danh</h2>
@@ -258,12 +259,12 @@
   <div class="manual-controls">
     <label>Lớp<select id="manualClass" aria-label="Lớp thực tế"></select></label>
     <label>Ca tập<select id="manualShift" aria-label="Ca thực tế"></select></label>
-    <label>Tìm toàn CLB<input id="manualSearch" type="search" autocomplete="off" placeholder="Họ tên / Mã HV (học bù, đổi ca)"></label>
+    <label>Tìm toàn CLB<input id="manualSearch" type="search" autocomplete="off" placeholder="Họ tên / Mã HV (học bù, đã nghỉ)"></label>
   </div>
   <div class="manual-summary"><span class="manual-count"><i class="fa-solid fa-circle-check"></i> <span id="manualCount">—</span> có mặt trong ca</span><span class="manual-note">Chạm để điểm danh · Giữ nút xanh 1 giây để bỏ</span></div>
   <div class="manual-status" id="manualStatus" role="status" aria-live="polite"></div>
   <div class="manual-tiles" id="manualTiles" aria-label="Danh sách võ sinh"></div>
-  <div class="att-dialog-foot manual-foot"><span class="manual-note" id="manualSaveState">Tự lưu sau 10 phút.</span><div class="manual-actions"><button type="button" class="att-btn manual-save" id="manualSave" disabled><i class="fa-solid fa-floppy-disk"></i> Tạm lưu <span class="manual-save-badge" id="manualSaveCount" hidden></span></button><button type="button" class="att-btn" id="manualDone">Kết thúc ca</button></div></div>
+  <div class="att-dialog-foot manual-foot"><span class="manual-note" id="manualSaveState">Tự lưu sau 5 phút.</span><div class="manual-actions"><button type="button" class="att-btn manual-save" id="manualSave" disabled><i class="fa-solid fa-floppy-disk"></i> Tạm lưu <span class="manual-save-badge" id="manualSaveCount" hidden></span></button><button type="button" class="att-btn" id="manualDone">Kết thúc ca</button></div></div>
 </dialog>
 <script>
 (() => {
@@ -274,7 +275,7 @@
     saveUrl={{ url_for('coach_manual_attendance_save')|tojson }},
     csrf={{ csrf|tojson }},
     storageKey='hhd-manual-draft-v2:'+{{ coach.coach_code|default('',true)|tojson }};
-  const PERIOD=10*60*1000;
+  const PERIOD=5*60*1000;
   let state=null, activeRead=0, loading=false, saving=false, transitioning=false, changed=false,
       searchTimer, clockTimer, hold=null, serverOffset=0, nextAutoAt=0, endAt=0, endTriggered=false,
       baseline=new Set(), pending=new Map(), known=new Map(), savePromise=null, storageFailed=false;
@@ -337,7 +338,7 @@
       const seconds=Math.max(0,Math.ceil((nextAutoAt-Date.now())/1000));
       const countdown=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
       $('manualSaveState').textContent=pending.size+' thay đổi chưa lưu · Tự lưu sau '+countdown+(storageFailed?' · Không giữ được bản nháp khi tải lại':'');
-    }else $('manualSaveState').textContent=changed?'Đã lưu tất cả thay đổi.':'Chưa có thay đổi · Tự lưu sau 10 phút.';
+    }else $('manualSaveState').textContent=changed?'Đã lưu tất cả thay đổi.':'Chưa có thay đổi · Tự lưu sau 5 phút.';
     setControls();
   }
   async function load(target=null, restore=null){
@@ -369,7 +370,7 @@
       baseline=new Set(data.present_codes||[]);
       if(restore){
         pending=new Map(restore.items.map(x=>[x.license,x.present]));
-        nextAutoAt=Number(restore.nextAutoAt)||Date.now()+PERIOD;
+        nextAutoAt=Math.min(Number(restore.nextAutoAt)||Date.now()+PERIOD,Date.now()+PERIOD);
         setStatus('Đã khôi phục '+pending.size+' thay đổi chưa lưu trong tab này.');
       }
       cls.replaceChildren(...data.classes.map(c=>{const o=new Option(c.label,c.key);o.disabled=!c.available;return o;}));
@@ -400,7 +401,7 @@
       const detail=document.createElement('small');detail.textContent=s.license;
       const classInfo=document.createElement('small');classInfo.textContent=(s.classroom||'')+' · '+(s.timeclass||'')+(!s.scheduled?' · Học bù':'');
       const mark=document.createElement('span');mark.className='manual-mark';mark.setAttribute('aria-hidden','true');
-      b.append(mark,name,detail,classInfo);paint(b,isPresent(s.license));
+      const returning=document.createElement("small");returning.className="manual-return-badge";b.append(mark,name,detail,classInfo,returning);paint(b,isPresent(s.license));
       b.addEventListener('contextmenu',e=>e.preventDefault());
       b.addEventListener('pointerdown',e=>{
         if(!e.isPrimary||e.button!==0||loading||transitioning||!isPresent(s.license))return;
@@ -429,6 +430,8 @@
     b.classList.toggle('is-draft',pending.has(b.dataset.code));
     b.setAttribute('aria-pressed',String(present));
     b.querySelector('.manual-mark').textContent=present?'✓':'';
+    const badge=b.querySelector('.manual-return-badge'),record=known.get(b.dataset.code);
+    if(badge){badge.hidden=!(record&&record.inactive);badge.textContent=record&&record.inactive?(present?'Chờ kích hoạt':'Đã nghỉ · Chạm để quay lại'):'';}
     b.title=(present?'Có mặt — giữ 1 giây để bỏ (hoặc Delete)':'Chạm để điểm danh')+(pending.has(b.dataset.code)?' · Chưa lưu':'');
   }
   function cancelHold(){if(hold){clearTimeout(hold.timer);hold.b.classList.remove('is-holding');hold=null;}}
@@ -462,7 +465,7 @@
           if(!Array.isArray(data.present_codes)||data.saved!==items.length)throw new Error('Máy chủ chưa xác nhận đầy đủ lượt lưu.');
           baseline=new Set(data.present_codes);changed=true;
           if(items.some(item=>baseline.has(item.license)!==item.present))throw new Error("Dữ liệu ca vừa thay đổi từ thiết bị khác. Vui lòng kiểm tra và lưu lại.");
-          for(const item of items)if(pending.get(item.license)===item.present&&baseline.has(item.license)===item.present)pending.delete(item.license);
+          for(const item of items){if(item.present&&known.has(item.license))known.get(item.license).inactive=false;if(pending.get(item.license)===item.present&&baseline.has(item.license)===item.present)pending.delete(item.license);}
           keepDraft();refresh();
         }
         // Các thao tác phát sinh trong khi gửi sẽ được lưu ở lượt tiếp theo.
