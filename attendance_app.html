@@ -192,7 +192,7 @@ html.legacy-kiosk,html.legacy-kiosk body{height:100%;min-height:0;overflow:hidde
   </div>
 
   <div id="message" class="notice" aria-live="polite"></div>
-  <div class="kiosk-alerts"><span id="saveStatus" class="status" role="status" aria-live="polite">Đang kết nối…</span><span id="scheduleInfo">Tự lưu mỗi 5 thao tác hoặc 10 phút</span><button class="export" type="button" id="exportDraft" hidden>Tải bản nháp lỗi</button></div>
+  <div class="kiosk-alerts"><span id="saveStatus" class="status" role="status" aria-live="polite">Đang kết nối…</span><span id="scheduleInfo">Tự lưu mỗi 5 thao tác hoặc 5 phút</span><button class="export" type="button" id="retryDraft" hidden>Thử lưu lại</button><button class="export" type="button" id="exportDraft" hidden>Tải bản nháp chưa lưu</button></div>
   <div class="tiles" id="tiles"><div class="empty">Đang tải bảng chấm công…</div></div>
 </section>
 {% endif %}
@@ -247,7 +247,7 @@ if(!window.__hhdLegacy){
  const $=id=>document.getElementById(id),tiles=$('tiles'),search=$('search'),msg=$('message');
  const DATA={{ url_for('attendance_app_data')|tojson }},SAVE={{ url_for('attendance_app_save')|tojson }},CSRF={{ kiosk_csrf|tojson }};
  const classSelect=$('classLabel'),shiftSelect=$('shiftLabel');
- const PERIOD=600000,SAVE_ACTIONS=5,REFRESH=120000,KEY='hhd-kiosk-attendance-draft-v1',OLDKEY=KEY+'-archive';
+ const PERIOD=300000,SAVE_ACTIONS=5,REFRESH=120000,KEY='hhd-kiosk-attendance-draft-v1',OLDKEY=KEY+'-archive';
  let manualChoice=null,state=null,baseline=new Set(),pending=new Map(),known=new Map(),defaultRoster=[],visibleRoster=[],
      nextAuto=0,activityCount=0,retryAt=0,nextRead=0,loading=false,saving=false,transitioning=false,hold=null,searchTimer,sequence=0,
      readController=null,savePromise=null,storageError=false,lastSaved=0,errorText='',archived=null;
@@ -265,7 +265,7 @@ if(!window.__hhdLegacy){
  function archiveDraft(d){
    const old=getStored(OLDKEY);archived=[...(Array.isArray(old)?old:Array.isArray(archived)?archived:[]),d];setStored(OLDKEY,archived);$('exportDraft').hidden=false;
  }
- $('exportDraft').addEventListener('click',()=>{if(!archived)return;const u=URL.createObjectURL(new Blob([JSON.stringify(archived,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='ban-nhap-cham-cong.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
+ $('exportDraft').addEventListener('click',()=>{const data=[...(Array.isArray(archived)?archived:[]),...(draft()?[draft()]:[])];if(!data.length)return;const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='ban-nhap-cham-cong.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
  function refresh(repaint=true){
    const enabled=active()&&!loading&&!transitioning;
    search.disabled=!active()||transitioning||saving;
@@ -281,7 +281,9 @@ if(!window.__hhdLegacy){
      const s=Math.max(0,Math.ceil((nextAuto-Date.now())/1000));
      el.textContent=pending.size+' thay đổi chưa lưu · Tự lưu sau '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+(storageError?' · Không lưu được bản nháp trong tab':'');
    }else el.textContent=lastSaved?'Đã lưu · '+new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(lastSaved)):'Tự lưu khi có thay đổi';
-   if(archived&&archived.length&&!errorText)$('exportDraft').hidden=false;
+   $('retryDraft').hidden=!(errorText&&pending.size&&!saving&&!transitioning&&!loading);
+   $('exportDraft').hidden=!(archived&&archived.length||errorText&&pending.size);
+   if(state&&state.blocked&&pending.size&&errorText&&!transitioning)empty('Bản nháp chưa lưu. Bấm Thử lưu lại sau khi Admin kiểm tra kết nối.');
  }
  async function requestJSON(url,opts={}){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
@@ -374,7 +376,7 @@ if(!window.__hhdLegacy){
    state=d;baseline=new Set(d.present_codes||[]);
    window.kioskTimeOffset=Date.parse(d.time)-Date.now();
    syncFilters();
-   $('scheduleInfo').textContent=d.blocked?'Tự mở khi đến giờ ca':'Tự lưu 5 thao tác hoặc 10 phút · Tự chuyển ca';
+   $('scheduleInfo').textContent=d.blocked?'Tự mở khi đến giờ ca':'Tự lưu 5 thao tác hoặc 5 phút · Tự chuyển ca';
    nextRead=Date.now()+REFRESH;errorText='';
    if(d.blocked){search.value='';empty(d.message||'Ngoài giờ chấm công.');note(archived?.length?'Có bản nháp cũ cần HLV đối chiếu.':'');return;}
    for(const s of d.students)known.set(s.license,s);
@@ -438,6 +440,7 @@ if(!window.__hhdLegacy){
      search.value='';manualChoice=null;await load('',true);
    }finally{transitioning=false;refresh();}
  }
+ $('retryDraft').addEventListener('click',()=>{retryAt=0;nextRead=0;if(state&&state.blocked||state&&now()>=Date.parse(state.transition_at))advance();else flush();});
  function tick(){
    refresh(false);if(loading||saving||transitioning)return;
    if(state&&now()>=Date.parse(state.transition_at)){
@@ -480,7 +483,7 @@ if(!window.__hhdLegacy){
  var $=function(id){return document.getElementById(id);};
  var tiles=$('tiles'),search=$('search'),msg=$('message'),classSelect=$('classLabel'),shiftSelect=$('shiftLabel');
  var DATA={{ url_for('attendance_app_data')|tojson }},SAVE={{ url_for('attendance_app_save')|tojson }},CSRF={{ kiosk_csrf|tojson }};
- var PERIOD=600000,SAVE_ACTIONS=5,REFRESH=120000,KEY='hhd-kiosk-attendance-draft-v1',OLDKEY=KEY+'-archive';
+ var PERIOD=300000,SAVE_ACTIONS=5,REFRESH=120000,KEY='hhd-kiosk-attendance-draft-v1',OLDKEY=KEY+'-archive';
  var state=null,manualChoice=null,baseline=dict(),pending=dict(),known=dict(),defaultRoster=[],tileByCode=dict(),renderedSignature=null,lastScrollAt=0;
  var nextAuto=0,activityCount=0,retryAt=0,nextRead=0,loading=false,saving=false,transitioning=false,hold=null,touchPress=null,searchTimer=null,sequence=0,readXHR=null,lastSaved=0,errorText='',archived=null,storageError=false,waiters=[];
  function dict(){return Object.create(null);}
@@ -500,7 +503,7 @@ if(!window.__hhdLegacy){
  function persist(){setStored(KEY,draft());}
  function validDraft(d){return d&&typeof d.date==='string'&&typeof d.classroom==='string'&&(d.shift===1||d.shift===2)&&typeof d.slot_token==='string'&&Array.isArray(d.items)&&d.items.length&&d.items.every(function(x){return x&&typeof x.license==='string'&&typeof x.present==='boolean';});}
  function archiveDraft(d){var old=getStored(OLDKEY);archived=(Array.isArray(old)?old:Array.isArray(archived)?archived:[]).concat([d]);setStored(OLDKEY,archived);$('exportDraft').removeAttribute('hidden');}
- $('exportDraft').addEventListener('click',function(){if(!archived)return;var txt=JSON.stringify(archived,null,2);var w=window.open('','_blank');if(w){var p=w.document.createElement('pre');p.textContent=txt;w.document.body.appendChild(p);}else{window.prompt('Sao chép bản nháp cho quản trị viên:',txt);}});
+ $('exportDraft').addEventListener('click',function(){var data=(Array.isArray(archived)?archived:[]).concat(draft()?[draft()]:[]);if(!data.length)return;var txt=JSON.stringify(data,null,2);var w=window.open('','_blank');if(w){var p=w.document.createElement('pre');p.textContent=txt;w.document.body.appendChild(p);}else{window.prompt('Sao chép bản nháp cho quản trị viên:',txt);}});
  function setClass(b,k,on){if(b.classList.contains(k)===!!on)return;if(on)b.classList.add(k);else b.classList.remove(k);}
  function setText(b,t){if(b.textContent!==t)b.textContent=t;}
  function setDisabled(b,v){v=!!v;if(b.disabled!==v)b.disabled=v;}
@@ -514,7 +517,9 @@ if(!window.__hhdLegacy){
    if(repaint!==false){keys(tileByCode).forEach(function(k){var b=tileByCode[k];paint(b);setDisabled(b,!enabled);});}
    var el=$('saveStatus');setClass(el,'error',!!errorText||storageError&&pk.length>0);
    setText(el,errorText||(storageError&&pk.length?'Không lưu được bản nháp trong tab. Không đóng trang.':''));
-   if(archived&&archived.length&&$('exportDraft').hasAttribute('hidden'))$('exportDraft').removeAttribute('hidden');
+   if(errorText&&pk.length&&!saving&&!transitioning&&!loading)$('retryDraft').removeAttribute('hidden');else $('retryDraft').setAttribute('hidden','');
+   if(archived&&archived.length||errorText&&pk.length)$('exportDraft').removeAttribute('hidden');else $('exportDraft').setAttribute('hidden','');
+   if(state&&state.blocked&&pk.length&&errorText&&!transitioning)empty('Bản nháp chưa lưu. Bấm Thử lưu lại sau khi Admin kiểm tra kết nối.');
  }
  function requestJSON(url,method,body,read,cb){
    var xhr=new XMLHttpRequest(),done=false;
@@ -641,6 +646,7 @@ if(!window.__hhdLegacy){
  classSelect.addEventListener('change',function(){var c=classSelect.value,d=new Date(now()+7*3600000);changeFilter(c,c==='weekend'||d.getUTCHours()*60+d.getUTCMinutes()<(19*60+16)?1:2);});
  shiftSelect.addEventListener('change',function(){if(state)changeFilter(state.classroom,Number(shiftSelect.value));});
  function advance(){if(transitioning||saving||loading)return;transitioning=true;cancelHold();clearTimeout(searchTimer);refresh();drain(function(ok){if(!ok){nextRead=Date.now()+60000;transitioning=false;refresh();return;}search.value='';manualChoice=null;load('',true,function(){transitioning=false;refresh();});});}
+ $('retryDraft').addEventListener('click',function(){retryAt=0;nextRead=0;if(state&&(state.blocked||now()>=window.hhdParseTime(state.transition_at)))advance();else flush(function(){});});
  function tick(){if(loading||saving||transitioning)return;if(state&&now()>=window.hhdParseTime(state.transition_at)){if(errorText&&Date.now()<nextRead)return;advance();return;}if(!keys(pending).length&&activityCount&&Date.now()>=nextAuto){activityCount=0;nextAuto=0;}if(keys(pending).length&&Date.now()>=retryAt&&(activityCount>=SAVE_ACTIONS||Date.now()>=nextAuto)){flush(function(){});return;}if(Date.now()>=nextRead&&!search.value.trim()&&!touchPress&&!hold&&!scrolling())load('');}
  search.addEventListener('input',function(){clearTimeout(searchTimer);cancelHold();sequence++;if(readXHR)readXHR.abort();loading=false;var q=search.value.trim();if(q.length===1){empty('Nhập ít nhất 2 ký tự để tìm võ sinh.');return;}if(!q){draw(defaultList());return;}empty('Đang tìm…');searchTimer=setTimeout(function(){load(q);},250);});
  window.addEventListener('beforeunload',function(e){if(keys(pending).length||saving){persist();e.preventDefault();e.returnValue='';}});

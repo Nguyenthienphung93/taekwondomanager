@@ -264,7 +264,7 @@
   <div class="manual-summary"><span class="manual-count"><i class="fa-solid fa-circle-check"></i> <span id="manualCount">—</span> có mặt trong ca</span><span class="manual-note">Chạm để điểm danh · Giữ nút xanh 1 giây để bỏ</span></div>
   <div class="manual-status" id="manualStatus" role="status" aria-live="polite"></div>
   <div class="manual-tiles" id="manualTiles" aria-label="Danh sách võ sinh"></div>
-  <div class="att-dialog-foot manual-foot"><span class="manual-note" id="manualSaveState">Tự lưu sau 10 phút.</span><div class="manual-actions"><button type="button" class="att-btn manual-save" id="manualSave" disabled><i class="fa-solid fa-floppy-disk"></i> Tạm lưu <span class="manual-save-badge" id="manualSaveCount" hidden></span></button><button type="button" class="att-btn" id="manualDone">Kết thúc ca</button></div></div>
+  <div class="att-dialog-foot manual-foot"><span class="manual-note" id="manualSaveState">Tự lưu sau 5 phút.</span><div class="manual-actions"><button type="button" class="att-btn manual-save" id="manualSave" disabled><i class="fa-solid fa-floppy-disk"></i> Tạm lưu <span class="manual-save-badge" id="manualSaveCount" hidden></span></button><button type="button" class="att-btn" id="manualDone">Kết thúc ca</button></div></div>
 </dialog>
 <script>
 (() => {
@@ -275,7 +275,7 @@
     saveUrl={{ url_for('coach_manual_attendance_save')|tojson }},
     csrf={{ csrf|tojson }},
     storageKey='hhd-manual-draft-v2:'+{{ coach.coach_code|default('',true)|tojson }};
-  const PERIOD=10*60*1000;
+  const PERIOD=5*60*1000;
   let state=null, activeRead=0, loading=false, saving=false, transitioning=false, changed=false,
       searchTimer, clockTimer, hold=null, serverOffset=0, nextAutoAt=0, endAt=0, endTriggered=false,
       baseline=new Set(), pending=new Map(), known=new Map(), savePromise=null, storageFailed=false;
@@ -338,7 +338,7 @@
       const seconds=Math.max(0,Math.ceil((nextAutoAt-Date.now())/1000));
       const countdown=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
       $('manualSaveState').textContent=pending.size+' thay đổi chưa lưu · Tự lưu sau '+countdown+(storageFailed?' · Không giữ được bản nháp khi tải lại':'');
-    }else $('manualSaveState').textContent=changed?'Đã lưu tất cả thay đổi.':'Chưa có thay đổi · Tự lưu sau 10 phút.';
+    }else $('manualSaveState').textContent=changed?'Đã lưu tất cả thay đổi.':'Chưa có thay đổi · Tự lưu sau 5 phút.';
     setControls();
   }
   async function load(target=null, restore=null){
@@ -370,7 +370,7 @@
       baseline=new Set(data.present_codes||[]);
       if(restore){
         pending=new Map(restore.items.map(x=>[x.license,x.present]));
-        nextAutoAt=Number(restore.nextAutoAt)||Date.now()+PERIOD;
+        nextAutoAt=Math.min(Number(restore.nextAutoAt)||Date.now()+PERIOD,Date.now()+PERIOD);
         setStatus('Đã khôi phục '+pending.size+' thay đổi chưa lưu trong tab này.');
       }
       cls.replaceChildren(...data.classes.map(c=>{const o=new Option(c.label,c.key);o.disabled=!c.available;return o;}));

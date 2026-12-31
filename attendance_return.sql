@@ -16,6 +16,7 @@ create index if not exists attendance_return_pending_idx on public.attendance_re
 alter table public.attendance_return_feedback enable row level security;
 revoke all on public.attendance_return_feedback from public, anon, authenticated;
 grant select, insert, update on public.attendance_return_feedback to service_role;
+grant select (license, name, active), update (active) on public.student to service_role;
 
 -- Toàn bộ batch (điểm danh, bỏ điểm danh, kích hoạt, phản hồi) thành công hoặc rollback.
 create or replace function public.attendance_save_with_return(
@@ -28,7 +29,6 @@ declare
     rec record;
     student_name_value text;
     student_active text;
-    inserted_count integer;
 begin
     if p_date is null or p_date <> (now() at time zone 'Asia/Ho_Chi_Minh')::date
        or p_class is null or p_class not in ('246','357','weekend')
@@ -63,9 +63,9 @@ begin
                 (student_license,attendance_date,session_class,session_shift,marked_by,marked_at)
             values (rec.license,p_date,p_class,p_shift,p_actor,now())
             on conflict (student_license,attendance_date,session_class,session_shift) do nothing;
-            get diagnostics inserted_count = row_count;
-            -- Chỉ kích hoạt từ lượt điểm danh mới, không từ retry hay thao tác bỏ.
-            if inserted_count=1 and lower(btrim(coalesce(student_active,''))) not in
+            -- Kích hoạt nếu vẫn đang nghỉ, kể cả khi lượt điểm danh đã tồn tại.
+            -- Khóa hàng student và trạng thái active ngăn phản hồi trùng khi retry.
+            if lower(btrim(coalesce(student_active,''))) not in
                 ('có','co','yes','true','1','active','đang hoạt động','dang hoat dong') then
                 update public.student set active='Có' where license=rec.license;
                 insert into public.attendance_return_feedback

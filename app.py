@@ -20997,20 +20997,35 @@ def register_attendance(app, supabase, is_active):
                 if code in changes:
                     raise ValueError("Danh sách có mã võ sinh trùng.")
                 changes[code] = item["present"]
-            valid = {s["license"] for s in active_students(include_inactive=True)}
+            valid = {s["license"]: s for s in active_students(include_inactive=True)}
             if any(code not in valid for code in changes):
                 return jsonify(ok=False, message="Có võ sinh không tồn tại. Bản nháp chưa được xác nhận."), 404
             actor = str(coach.get("coach_code") or session.get("coach_code") or "").strip()
             if not actor:
                 return jsonify(ok=False, message="Không xác định được mã HLV."), 403
             db = _attendance_db()
-            # SQL RPC: toàn bộ batch, kích hoạt và phản hồi nằm cùng giao dịch.
-            db.rpc("attendance_save_with_return", {
-                "p_date": now.date().isoformat(), "p_class": cls, "p_shift": shift,
-                "p_actor": actor,
-                "p_changes": [{"license": code, "present": present}
-                              for code, present in changes.items()],
-            }).execute()
+            # Chỉ batch có võ sinh trở lại mới cần RPC mới. Điểm danh thông
+            # thường vẫn hoạt động với bảng attendance_present đã có.
+            has_return = any(present and valid[code]["inactive"] for code, present in changes.items())
+            if has_return:
+                db.rpc("attendance_save_with_return", {
+                    "p_date": now.date().isoformat(), "p_class": cls, "p_shift": shift,
+                    "p_actor": actor,
+                    "p_changes": [{"license": code, "present": present}
+                                  for code, present in changes.items()],
+                }).execute()
+            else:
+                rows = [{"student_license": code, "attendance_date": now.date().isoformat(),
+                         "session_class": cls, "session_shift": shift, "marked_by": actor,
+                         "marked_at": now.isoformat()} for code, present in changes.items() if present]
+                removed = [code for code, present in changes.items() if not present]
+                if rows:
+                    db.table(PRESENT_TABLE).upsert(rows,
+                        on_conflict="student_license,attendance_date,session_class,session_shift",
+                        ignore_duplicates=True).execute()
+                for i in range(0, len(removed), 80):
+                    db.table(PRESENT_TABLE).delete().eq("attendance_date", now.date().isoformat()).eq(
+                        "session_class", cls).eq("session_shift", shift).in_("student_license", removed[i:i+80]).execute()
             codes = manual_present_codes(now.date(), cls, shift)
             result = dict(ok=True, count=len(codes), present_codes=sorted(codes), saved=len(changes))
             if legacy:
@@ -21019,8 +21034,20 @@ def register_attendance(app, supabase, is_active):
         except (ValueError, TypeError) as exc:
             return jsonify(ok=False, message=str(exc)), 400
         except Exception as exc:
-            app.logger.warning("Manual attendance batch write failed (%s)", type(exc).__name__)
-            return jsonify(ok=False, message="Chưa xác nhận được toàn bộ lượt lưu. Bản nháp được giữ, hãy bấm Tạm lưu để thử lại."), 503
+            code = getattr(exc, "code", None)
+            if not code and exc.args and isinstance(exc.args[0], dict):
+                code = exc.args[0].get("code")
+            code = str(code or type(exc).__name__)
+            if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", code):
+                code = "UNKNOWN"
+            app.logger.warning("Manual attendance batch write failed (code=%s)", code)
+            if code in ("PGRST202", "42883"):
+                message = "Chưa cài hàm lưu võ sinh quay lại trên Supabase. Admin cần chạy attendance_return.sql."
+            elif code == "42501":
+                message = "Backend thiếu quyền lưu điểm danh. Admin kiểm tra quyền Supabase và cấu hình service role."
+            else:
+                message = "Máy chủ chưa xác nhận lưu điểm danh."
+            return jsonify(ok=False, message=f"{message} (Mã lỗi: {code}) Bản nháp vẫn được giữ."), 503
 
     # ---------------------------------------------------------
     # iPad kiosk: không đăng nhập tài khoản, kích hoạt thiết bị một lần.
