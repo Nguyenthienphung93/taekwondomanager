@@ -16234,6 +16234,13 @@ def admin_feedback():
             "danger"
         )
 
+    try:
+        feedback_rows.extend(app.extensions["attendance_return_feedback_reader"]())
+        feedback_rows.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    except Exception:
+        app.logger.warning("Cannot load attendance return feedback")
+        flash("Chưa tải được phản hồi võ sinh quay lại. Kiểm tra SQL attendance_return.sql.", "warning")
+
     selected_id = str(
         request.args.get("feedback_id")
         or ""
@@ -16263,6 +16270,7 @@ def admin_feedback():
         "feedback.html",
         feedback_rows=feedback_rows,
         selected_feedback=selected_feedback,
+        return_feedback_csrf=session.setdefault("return_feedback_csrf", uuid.uuid4().hex),
     )
 
 @app.post("/feedback/<feedback_id>/approve")
@@ -16654,7 +16662,7 @@ def student_portal_fees():
         "status_class": "fee-due-casual",
         "title": "Chưa có dữ liệu tháng trước",
         "main": "Võ sinh tạm ngưng tập",
-        "sub": "Học viên nhanh chóng hoàn tất phí để tiếp tục tập luyện nhé.",
+        "sub": "Nhanh chóng đóng phí để tiếp tục tập luyện nhé.",
         "paid_date": "—",
         "due_date": "—",
         "days_text": "—",
@@ -20733,17 +20741,48 @@ def register_attendance(app, supabase, is_active):
             hint += " Cần cấu hình khóa backend riêng trong .env (SUPABASE_SERVICE_ROLE_KEY)."
         return f"{hint} [Mã lỗi: {code}] — {connection_info}."
 
-    def active_students():
+    def attendance_return_feedback_rows():
+        rows = _pages(lambda: _attendance_db().table("attendance_return_feedback")
+                      .select("*").eq("status", "pending").order("created_at", desc=True).order("id"))
+        for row in rows:
+            row["feedback_type"] = "student_return"
+            row["title"] = "Võ sinh quay lại tập: " + str(row.get("student_name") or row.get("student_license") or "")
+        return rows
+
+    app.extensions["attendance_return_feedback_reader"] = attendance_return_feedback_rows
+
+    @app.post("/feedback/return/<feedback_id>/resolve")
+    def admin_feedback_resolve_return(feedback_id):
+        if session.get("admin_logged_in") is not True:
+            return redirect(url_for("admin_login"))
+        current = str(session.get("return_feedback_csrf") or "")
+        sent = str(request.form.get("csrf") or "")
+        if not current or not hmac.compare_digest(current.encode(), sent.encode()):
+            return "Phiên không hợp lệ. Hãy tải lại trang.", 403
+        try:
+            feedback_id = str(uuid.UUID(feedback_id))
+            _attendance_db().table("attendance_return_feedback").update({
+                "status": "resolved", "resolved_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", feedback_id).eq("status", "pending").execute()
+            flash("Đã đánh dấu phản hồi quay lại tập là đã xử lý.", "success")
+        except Exception:
+            app.logger.warning("Cannot resolve attendance return feedback")
+            flash("Chưa xử lý được phản hồi. Vui lòng thử lại.", "danger")
+        return redirect(url_for("admin_feedback"))
+
+    def active_students(include_inactive=False):
         rows = _pages(lambda: supabase.table("student")
                       .select("license,name,birthdate,gender,classroom,timeclass,active")
                       .order("license"))
         result = []
         for row in rows:
-            if not is_active(row.get("active")) or not row.get("license"):
+            active = is_active(row.get("active"))
+            if (not active and not include_inactive) or not row.get("license"):
                 continue
             item = {key: str(row.get(key) or "").strip() for key in
                     ("license", "name", "birthdate", "gender", "classroom", "timeclass")}
             item["birth_year"] = _birth_year(item["birthdate"])
+            item["inactive"] = not active
             result.append(item)
         return sorted(result, key=lambda s: (_norm(s["name"].split()[-1] if s["name"] else ""),
                                              _norm(s["name"]), s["license"]))
@@ -20897,7 +20936,7 @@ def register_attendance(app, supabase, is_active):
             if q and len(q) < 2:
                 return jsonify(ok=False, message="Nhập ít nhất 2 ký tự để tìm toàn CLB."), 400
             result = []
-            for s in active_students():
+            for s in active_students(include_inactive=bool(q)):
                 scheduled = (now.weekday()+2 in manual_days(s["classroom"])
                              and (cls == "weekend" and normalize_student_classroom_web(s["classroom"]) == "T7 - CN"
                                   or cls != "weekend" and normalize_student_classroom_web(s["classroom"]) != "T7 - CN"
@@ -20916,7 +20955,7 @@ def register_attendance(app, supabase, is_active):
                 elif not scheduled and s["license"] not in rows:
                     continue
                 result.append({k: s[k] for k in ("license", "name", "classroom", "timeclass")} |
-                              {"present": s["license"] in rows, "scheduled": scheduled})
+                              {"present": s["license"] in rows, "scheduled": scheduled, "inactive": s["inactive"]})
             return jsonify(ok=True, date=now.date().isoformat(), time=now.isoformat(),
                            classes=options, classroom=cls, shift=shift, students=result,
                            count=len(rows), present_codes=sorted(rows), blocked=False)
@@ -20958,26 +20997,20 @@ def register_attendance(app, supabase, is_active):
                 if code in changes:
                     raise ValueError("Danh sách có mã võ sinh trùng.")
                 changes[code] = item["present"]
-            valid = {s["license"] for s in active_students()}
+            valid = {s["license"] for s in active_students(include_inactive=True)}
             if any(code not in valid for code in changes):
-                return jsonify(ok=False, message="Có võ sinh không tồn tại hoặc đã ngừng hoạt động. Bản nháp chưa được xác nhận."), 404
+                return jsonify(ok=False, message="Có võ sinh không tồn tại. Bản nháp chưa được xác nhận."), 404
             actor = str(coach.get("coach_code") or session.get("coach_code") or "").strip()
             if not actor:
                 return jsonify(ok=False, message="Không xác định được mã HLV."), 403
             db = _attendance_db()
-            rows = [{"student_license": code, "attendance_date": now.date().isoformat(),
-                     "session_class": cls, "session_shift": shift, "marked_by": actor,
-                     "marked_at": now.isoformat()} for code, present in changes.items() if present]
-            removed = [code for code, present in changes.items() if not present]
-            # Các lệnh ghi theo nhóm, idempotent. Không xóa người không nằm trong
-            # danh sách thay đổi; retry toàn bộ nếu bất kỳ lệnh nào lỗi.
-            if rows:
-                db.table(PRESENT_TABLE).upsert(rows,
-                    on_conflict="student_license,attendance_date,session_class,session_shift",
-                    ignore_duplicates=True).execute()
-            for i in range(0, len(removed), 80):
-                db.table(PRESENT_TABLE).delete().eq("attendance_date", now.date().isoformat()).eq(
-                    "session_class", cls).eq("session_shift", shift).in_("student_license", removed[i:i+80]).execute()
+            # SQL RPC: toàn bộ batch, kích hoạt và phản hồi nằm cùng giao dịch.
+            db.rpc("attendance_save_with_return", {
+                "p_date": now.date().isoformat(), "p_class": cls, "p_shift": shift,
+                "p_actor": actor,
+                "p_changes": [{"license": code, "present": present}
+                              for code, present in changes.items()],
+            }).execute()
             codes = manual_present_codes(now.date(), cls, shift)
             result = dict(ok=True, count=len(codes), present_codes=sorted(codes), saved=len(changes))
             if legacy:
