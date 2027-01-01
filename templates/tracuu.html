@@ -43,6 +43,17 @@ input:focus,button:focus,a:focus{outline:3px solid #bfdbfe;outline-offset:2px}
 .info-item:first-child{width:100%;margin-bottom:8px}
 .info-label{font-size:13px;color:#56708a;font-weight:700;display:block;margin-bottom:5px}
 .info-value{font-size:18px;color:#16314e;font-weight:800;overflow-wrap:break-word}
+/* Hành động sau khi xác minh thành công */
+.result-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:690px;margin:14px auto 0}
+.result-action{display:flex;align-items:center;justify-content:center;gap:7px;min-height:49px;padding:10px 8px;border:1px solid transparent;border-radius:10px;font:800 15px "Segoe UI",Arial,sans-serif;text-align:center;line-height:1.3;cursor:pointer;text-decoration:none}
+.copy-action{background:#eff6ff;color:#205bc6;border-color:#bcd5ef}
+.copy-action.is-copied{background:#dcfce7;color:#166534;border-color:#86efac}
+.login-action{background:linear-gradient(110deg,#205bc6,#1c70d8);color:#fff;box-shadow:0 3px 0 #154ca5}
+.result-action:hover{filter:brightness(.97)}
+.result-action:active{transform:translateY(1px)}
+.copy-status{max-width:690px;margin:10px auto 0;color:#166534;font-size:13px;font-weight:700;line-height:1.4}
+.copy-status.is-error{color:#9a3412}
+@media(max-width:370px){.result-actions{grid-template-columns:1fr}}
 .again{display:inline-block;margin-top:20px;color:#205bc6;font-weight:750;text-decoration:none;padding:8px}
 .full-hint{position:fixed;z-index:50;top:50%;left:50%;transform:translate(-50%,-50%);background:#142e4e;color:white;padding:20px 24px;border-radius:14px;text-align:center;box-shadow:0 8px 24px #0004;width:90%;max-width:420px}
 [hidden]{display:none!important}
@@ -75,12 +86,17 @@ input:focus,button:focus,a:focus{outline:3px solid #bfdbfe;outline-offset:2px}
 {% if message %}<div class="message" role="alert">{{ message }}</div>{% endif %}
 {% if result %}
 <section class="result" aria-label="Kết quả tra cứu" id="lookupResult">
-  <div class="code-box"><div class="code-label">MÃ HỘI VIÊN</div><strong class="member-code">{{ result.license }}</strong></div>
+  <div class="code-box"><div class="code-label">MÃ HỘI VIÊN</div><strong class="member-code" id="memberCode">{{ result.license }}</strong></div>
   <div class="info">
     <div class="info-item"><span class="info-label">Họ và tên</span><div class="info-value">{{ result.name }}</div></div>
     <div class="info-item"><span class="info-label">Ngày sinh</span><div class="info-value">{{ result.birthdate or '—' }}</div></div>
     <div class="info-item"><span class="info-label">Giới tính</span><div class="info-value">{{ result.gender or '—' }}</div></div>
   </div>
+  <div class="result-actions">
+    <button type="button" class="result-action copy-action" id="copyMemberCode"><span aria-hidden="true">⧉</span><span id="copyLabel">Sao chép mã HV</span></button>
+    <a class="result-action login-action" href="{{ url_for('student_login') }}#member={{ result.license|urlencode }}">Đăng nhập hệ thống <span aria-hidden="true">→</span></a>
+  </div>
+  <p class="copy-status" id="copyStatus" role="status" aria-live="polite" hidden></p>
   <a href="{{ url_for('member_lookup') }}" class="again">Tra cứu hội viên khác</a>
 </section>
 {% endif %}
@@ -100,6 +116,37 @@ input:focus,button:focus,a:focus{outline:3px solid #bfdbfe;outline-offset:2px}
   try{if(fn){var p=fn.call(active?document:el);if(p&&typeof p.catch==='function')p.catch(showHint);return;}}catch(e){}
   showHint();
  });
+ // Chỉ sao chép Mã HV; không sao chép họ tên, SĐT hoặc dữ liệu khác.
+ var copy=document.getElementById('copyMemberCode'), codeEl=document.getElementById('memberCode');
+ if(copy&&codeEl){
+  var status=document.getElementById('copyStatus'), label=document.getElementById('copyLabel'), copyTimer;
+  function copyFeedback(ok){
+   clearTimeout(copyTimer);
+   status.hidden=false;
+   status.classList.toggle('is-error',!ok);
+   status.textContent=ok?'Đã sao chép mã hội viên!':'Không thể tự sao chép. Hãy chạm giữ hoặc Ctrl+C để sao chép mã HV.';
+   label.textContent=ok?'Đã sao chép':'Sao chép mã HV';
+   copy.classList.toggle('is-copied',ok);
+   if(ok)copyTimer=setTimeout(function(){label.textContent='Sao chép mã HV';copy.classList.remove('is-copied');status.hidden=true;},3000);
+  }
+  function legacyCopy(code){
+   var field=document.createElement('textarea'), ok=false;
+   field.value=code;field.setAttribute('readonly','');field.style.cssText='position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+   document.body.appendChild(field);
+   try{field.focus();field.select();field.setSelectionRange(0,code.length);ok=document.execCommand('copy');}catch(e){}
+   finally{document.body.removeChild(field);copy.focus();}
+   if(!ok){try{var selection=window.getSelection(),range=document.createRange();range.selectNodeContents(codeEl);selection.removeAllRanges();selection.addRange(range);}catch(e){}}
+   return ok;
+  }
+  copy.addEventListener('click',function(){
+   var code=codeEl.textContent.trim();
+   if(!code)return;
+   if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
+    try{navigator.clipboard.writeText(code).then(function(){copyFeedback(true);},function(){copyFeedback(legacyCopy(code));});return;}catch(e){}
+   }
+   copyFeedback(legacyCopy(code));
+  });
+ }
  var form=document.getElementById('lookupForm'),submit=document.getElementById('searchBtn');
  form.addEventListener('submit',function(){submit.disabled=true;submit.textContent='Đang tìm…';});
  window.addEventListener('pageshow',function(e){

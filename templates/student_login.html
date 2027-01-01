@@ -228,13 +228,13 @@
 
             <form method="post" action="{{ url_for('student_login') }}">
                 <div class="login-field">
-                    <label>Tên đăng nhập</label>
-                    <input name="username" placeholder="Mã HV / SĐT / Username" autocomplete="username" required>
+                    <label for="studentUsername">Tên đăng nhập</label>
+                    <input id="studentUsername" name="username" placeholder="Mã HV / SĐT / Username" autocomplete="username" required>
                 </div>
 
                 <div class="login-field">
-                    <label>Mật khẩu</label>
-                    <input name="password" type="password" placeholder="Mật khẩu mặc định là SĐT" autocomplete="current-password" required>
+                    <label for="studentPassword">Mật khẩu</label>
+                    <input id="studentPassword" name="password" type="password" placeholder="Mật khẩu mặc định là SĐT" autocomplete="current-password" required>
                 </div>
 
                 <button class="login-btn" type="submit">Đăng nhập</button>
@@ -285,6 +285,25 @@
     </div>
 
     <script>
+    // Nhận Mã HV từ kết quả tra cứu qua fragment (không gửi trong URL request).
+    // Chỉ điền ô tên đăng nhập; giữ nguyên xác thực và không tự gửi form.
+    (function prefillFromLookup() {
+        var prefix = "#member=";
+        if (window.location.hash.indexOf(prefix) !== 0) return;
+        var username = document.getElementById("studentUsername");
+        var password = document.getElementById("studentPassword");
+        if (!username || !password) return;
+        var code;
+        try { code = decodeURIComponent(window.location.hash.slice(prefix.length)); }
+        catch (e) { return; }
+        if (!code || /[\x00-\x1f\x7f]/.test(code)) return;
+        username.value = code;
+        // Xóa fragment sau khi đã nhận để mã không lưu lại trên thanh địa chỉ.
+        try { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); }
+        catch (e) {}
+        password.focus();
+    })();
+
     function openForgotModal() {
         document.getElementById("forgotModal").style.display = "flex";
     }
