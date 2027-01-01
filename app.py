@@ -20877,6 +20877,101 @@ def register_attendance(app, supabase, is_active):
             return None, (jsonify(ok=False, message="Tài khoản HLV chưa được gán lớp."), 403)
         return coach, csrf_guard(coach_mode=True)
 
+    HOLIDAY_TABLE = "attendance_holidays"
+
+    def holiday_rows(first=None, last=None):
+        def query():
+            q = _attendance_db().table(HOLIDAY_TABLE).select("id,title,start_date,end_date")
+            if first is not None:
+                q = q.gte("end_date", first.isoformat())
+            if last is not None:
+                q = q.lte("start_date", last.isoformat())
+            return q.order("start_date").order("id")
+        return _pages(query)
+
+    def holiday_map_for(first, last):
+        result = {}
+        for event in holiday_rows(first, last):
+            current = max(first, date.fromisoformat(event["start_date"]))
+            end = min(last, date.fromisoformat(event["end_date"]))
+            while current <= end:
+                result[current.isoformat()] = event
+                current += timedelta(days=1)
+        return result
+
+    def holiday_today(day):
+        return next(iter(holiday_rows(day, day)), None)
+
+    def holiday_message(event):
+        start = date.fromisoformat(event["start_date"]).strftime("%d/%m/%Y")
+        end = date.fromisoformat(event["end_date"]).strftime("%d/%m/%Y")
+        return f"Đang trong thời gian nghỉ: {event['title']} ({start} – {end})."
+
+    @app.get("/attendance/holidays")
+    def attendance_holidays():
+        denied = guard()
+        if denied:
+            return denied
+        try:
+            return jsonify(ok=True, holidays=holiday_rows())
+        except Exception:
+            app.logger.exception("Attendance holidays read failed")
+            return jsonify(ok=False, message="Không tải được lịch nghỉ lễ. Kiểm tra attendance_holidays.sql."), 503
+
+    @app.post("/attendance/holidays")
+    def attendance_holiday_save():
+        denied = guard()
+        if denied:
+            return denied
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify(ok=False, message="Dữ liệu không hợp lệ."), 400
+        try:
+            title = str(body.get("title") or "").strip()
+            if not title or len(title) > 150:
+                raise ValueError("Nhập nội dung nghỉ lễ, tối đa 150 ký tự.")
+            start = _parse_date(body.get("start_date"))
+            end = _parse_date(body.get("end_date"))
+            if end < start:
+                raise ValueError("Ngày kết thúc không được trước ngày bắt đầu.")
+            event_id = body.get("id")
+            if event_id and not re.fullmatch(r"[0-9a-fA-F-]{36}", str(event_id)):
+                raise ValueError("Mã kỳ nghỉ không hợp lệ.")
+            if any(str(e["id"]) != str(event_id) for e in holiday_rows(start, end)):
+                return jsonify(ok=False, message="Khoảng ngày trùng với một kỳ nghỉ đã có. Hãy sửa kỳ nghỉ đó."), 409
+            payload = {"title": title, "start_date": start.isoformat(), "end_date": end.isoformat()}
+            db = _attendance_db().table(HOLIDAY_TABLE)
+            if event_id:
+                result = db.update(payload).eq("id", event_id).execute()
+                if not result.data:
+                    return jsonify(ok=False, message="Không tìm thấy kỳ nghỉ."), 404
+            else:
+                db.insert(payload).execute()
+            return jsonify(ok=True)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        except Exception as exc:
+            if str(getattr(exc, "code", "")) == "23P01":
+                return jsonify(ok=False, message="Khoảng ngày trùng với một kỳ nghỉ đã có."), 409
+            app.logger.exception("Attendance holidays save failed")
+            return jsonify(ok=False, message="Không lưu được lịch nghỉ lễ. Kiểm tra SQL và quyền backend."), 503
+
+    @app.post("/attendance/holidays/delete")
+    def attendance_holiday_delete():
+        denied = guard()
+        if denied:
+            return denied
+        body = request.get_json(silent=True)
+        event_id = body.get("id") if isinstance(body, dict) else None
+        if not event_id or not re.fullmatch(r"[0-9a-fA-F-]{36}", str(event_id)):
+            return jsonify(ok=False, message="Mã kỳ nghỉ không hợp lệ."), 400
+        try:
+            _attendance_db().table(HOLIDAY_TABLE).delete().eq("id", event_id).execute()
+            return jsonify(ok=True)
+        except Exception:
+            app.logger.exception("Attendance holidays delete failed")
+            return jsonify(ok=False, message="Không xóa được kỳ nghỉ."), 503
+
     def leave_rows(first, last, licenses=None):
         def query():
             return (_attendance_db().table(TABLE)
@@ -20968,6 +21063,15 @@ def register_attendance(app, supabase, is_active):
         options = [{"key": k, "label": MANUAL_CLASSES[k][0],
                     "available": now.weekday()+2 in MANUAL_CLASSES[k][1]} for k in keys]
         try:
+            holiday = holiday_today(now.date())
+        except Exception:
+            return jsonify(ok=False, message="Không kiểm tra được lịch nghỉ lễ. Vui lòng liên hệ Admin."), 503
+        if holiday:
+            return jsonify(ok=True, date=now.date().isoformat(), time=now.isoformat(),
+                           classes=options, classroom=default_class, shift=default_shift,
+                           students=[], present_codes=[], count=0, blocked=True,
+                           holiday=holiday, message=holiday_message(holiday))
+        try:
             cls, shift = manual_session(coach, args, now, kiosk_manual=kiosk_manual)
         except (ValueError, TypeError) as exc:
             # Ngày không có lớp: vẫn cho UI thấy bộ chọn, không ghi điểm danh.
@@ -21027,6 +21131,9 @@ def register_attendance(app, supabase, is_active):
         if not isinstance(items, list) or not 1 <= len(items) <= 500:
             return jsonify(ok=False, message="Mỗi lần lưu từ 1 đến 500 thay đổi."), 400
         try:
+            holiday = holiday_today(now.date())
+            if holiday:
+                return jsonify(ok=False, holiday=holiday, message=holiday_message(holiday) + " Bản nháp chưa được lưu."), 409
             if not body.get("classroom") or body.get("shift") is None:
                 raise ValueError("Thiếu lớp hoặc ca.")
             cls, shift = manual_session(coach, body, now, kiosk_manual=kiosk_manual)
@@ -21212,6 +21319,18 @@ def register_attendance(app, supabase, is_active):
         if denied:
             return denied
         now = datetime.now(VN_TZ)
+        try:
+            holiday = holiday_today(now.date())
+        except Exception:
+            return kiosk_response((jsonify(ok=False, message="Không kiểm tra được lịch nghỉ lễ. Vui lòng liên hệ Admin."), 503))
+        if holiday:
+            cls, shift = manual_default(list(MANUAL_CLASSES), now)
+            midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            return kiosk_response(jsonify(ok=True, blocked=True, date=now.date().isoformat(),
+                time=now.isoformat(), transition_at=midnight.isoformat(),
+                classroom=cls, shift=shift, class_label=MANUAL_CLASSES[cls][0],
+                shift_label="", students=[], present_codes=[], count=0,
+                holiday=holiday, message=holiday_message(holiday)))
         slot, display, transition = kiosk_schedule(now)
         cls = request.args.get("classroom")
         raw_shift = request.args.get("shift")
@@ -21244,6 +21363,11 @@ def register_attendance(app, supabase, is_active):
         if data_response.status_code != 200:
             return kiosk_response(data_response)
         data = data_response.get_json()
+        if isinstance(data, dict) and data.get("holiday"):
+            midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            data.update(class_label=MANUAL_CLASSES[data["classroom"]][0],
+                        transition_at=midnight.isoformat())
+            return kiosk_response(jsonify(**data))
         if not isinstance(data, dict) or data.get("blocked"):
             return kiosk_response(data_response)
         data.update(class_label=slot["class_label"], shift_label=slot["shift_label"],
@@ -21309,6 +21433,7 @@ def register_attendance(app, supabase, is_active):
 
         try:
             present_dates = {r["attendance_date"] for r in present_rows(first, last, [license_code])}
+            holidays = holiday_map_for(first, last)
         except Exception as exc:
             app.logger.warning("Student present calendar: %s", type(exc).__name__)
             return jsonify(ok=False, message="Chưa tải được lịch điểm danh. Vui lòng thử lại sau."), 503, headers
@@ -21316,12 +21441,14 @@ def register_attendance(app, supabase, is_active):
         days = []
         for day in range(1, last_day + 1):
             current = date(year, month, day)
+            event = holidays.get(current.isoformat())
             days.append({
                 "day": day, "date": current.isoformat(),
+                "holiday": event,
                 "weekday": ("T2", "T3", "T4", "T5", "T6", "T7", "CN")[current.weekday()],
-                "scheduled": current.weekday() + 2 in schedule,
+                "scheduled": not event and current.weekday() + 2 in schedule,
                 "today": current == now,
-                "status": ("present" if current.isoformat() in present_dates else "leave" if current.isoformat() in leave_dates else ""),
+                "status": ("holiday" if event else "present" if current.isoformat() in present_dates else "leave" if current.isoformat() in leave_dates else ""),
             })
         return jsonify(ok=True, month=month, year=year, current_year=now.year,
                        classroom=classroom, fixed_schedule=bool(schedule), days=days), 200, headers
@@ -21400,22 +21527,35 @@ def register_attendance(app, supabase, is_active):
                    and (not birth_year or s["birth_year"] == birth_year)
                    and (not gender or s["gender"] == gender)
                    and (not classroom or s["classroom"] == classroom)]
+        try:
+            holidays = holiday_map_for(date(year, month, 1), date(year, month, last_day))
+        except Exception:
+            holidays = {}
+            error = (error + " " if error else "") + "Không tải được lịch nghỉ lễ. Kiểm tra attendance_holidays.sql."
         days = [day] if day else range(1, last_day + 1)
         columns = [{"day": d, "key": date(year, month, d).isoformat(),
                     "weekday": ("T2", "T3", "T4", "T5", "T6", "T7", "CN")[date(year, month, d).weekday()],
-                    "today": date(year, month, d) == now} for d in days]
+                    "today": date(year, month, d) == now,
+                    "holiday": holidays.get(date(year, month, d).isoformat())} for d in days]
+        column_groups = []
+        for c in columns:
+            event = c["holiday"]
+            if event and column_groups and column_groups[-1]["holiday"] == event:
+                column_groups[-1]["columns"].append(c)
+            else:
+                column_groups.append({"holiday": event, "columns": [c]})
         return render_template("coach_attendance.html" if coach_mode else "attendance.html",
             coach=coach, active_page="coach_attendance" if coach_mode else "attendance",
             coach_class_label=("Tất cả lớp" if coach_classroom == "*" else coach_classroom or "Chưa gán lớp"),
             students=visible, all_students=students,
-            columns=columns, leave_map=leave_map, present_map=present_map, error=error, csrf=token(coach_mode),
+            columns=columns, column_groups=column_groups, leave_map=leave_map, present_map=present_map, error=error, csrf=token(coach_mode),
             today=now.isoformat(), year=year, month=month, day=day, last_day=last_day,
             q=q, birth_year=birth_year, gender=gender, classroom=classroom,
             years=sorted(set(range(now.year - 5, now.year + 6)) | {year}, reverse=True),
             birth_years=sorted({s["birth_year"] for s in students if s["birth_year"]}, reverse=True),
             genders=sorted({s["gender"] for s in students if s["gender"]}),
             classrooms=sorted({s["classroom"] for s in students if s["classroom"]}),
-            leave_count=sum((s["license"], c["key"]) in leave_map for s in visible for c in columns))
+            leave_count=sum(not c["holiday"] and (s["license"], c["key"]) in leave_map for s in visible for c in columns))
 
     @app.post("/attendance/time-off")
     def attendance_time_off():
@@ -21449,6 +21589,8 @@ def register_attendance(app, supabase, is_active):
                         return jsonify(ok=False, message="Hội viên không thuộc lớp HLV phụ trách hoặc đã ngừng hoạt động."), 403
                     raise ValueError("Có hội viên không tồn tại hoặc đã ngừng hoạt động.")
                 leave_date = _parse_date(item.get("date"))
+                if holiday_today(leave_date):
+                    raise ValueError("Ngày này CLB nghỉ lễ, không cần đăng ký nghỉ phép.")
                 reason = item.get("reason")
                 if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
                     raise ValueError("Lý do nghỉ phải từ 1 đến 500 ký tự.")

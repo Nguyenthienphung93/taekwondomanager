@@ -126,6 +126,11 @@
   .sp-att-field{gap:5px}
   .sp-att-legend{gap:9px 12px;font-size:11px}
 }
+
+.sp-att-day.is-holiday{background:#e2e8f0;border-color:#94a3b8;color:#475569;box-shadow:none;justify-content:center;padding:5px;gap:4px}
+.sp-att-holiday-title{font-size:12px;font-weight:800;text-align:center;overflow-wrap:anywhere;line-height:1.2}
+.sp-att-holiday-date{font-size:11px;font-weight:600;color:#475569;text-align:center;overflow-wrap:anywhere;line-height:1.3;font-variant-numeric:tabular-nums}
+.sp-att-swatch.holiday{background:#cbd5e1;border-color:#94a3b8}
 </style>
 {% endblock %}
 
@@ -150,7 +155,7 @@
             </div>
         </div>
         <div class="sp-att-stats" role="group" aria-label="Thống kê điểm danh trong tháng" aria-live="polite">
-            <div class="sp-att-stat total" title="Số ngày có lịch tập cố định trong tháng; không trừ ngày nghỉ phép">
+            <div class="sp-att-stat total" title="Số ngày có lịch tập cố định trong tháng; trừ ngày CLB nghỉ lễ, không trừ nghỉ phép cá nhân">
                 <span class="sp-att-stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span>
                 <div class="sp-att-stat-copy"><span class="sp-att-stat-label">Tổng ngày tập</span><strong class="sp-att-stat-value" id="spAttTotal">—</strong></div>
             </div>
@@ -184,6 +189,7 @@
         <span><i class="sp-att-swatch leave">P</i> Nghỉ có phép</span>
         <span><i class="sp-att-swatch present">✓</i> Có mặt</span>
         <span><i class="sp-att-swatch today"></i> Hôm nay</span>
+        <span><i class="sp-att-swatch holiday"></i> Nghỉ lễ</span>
         <span>Ô trống: chưa ghi nhận</span>
     </div>
 </section>
@@ -246,7 +252,23 @@
         days.style.setProperty('--day-count',String(data.days.length));
         const fragment=document.createDocumentFragment();
         let scheduled=0,leave=0,present=0;
-        for(const d of data.days){
+        for(let i=0;i<data.days.length;i++){
+            const d=data.days[i];
+            if(d.holiday){
+                let end=i;
+                while(end+1<data.days.length&&data.days[end+1].holiday&&data.days[end+1].holiday.id===d.holiday.id)end++;
+                const count=end-i+1;
+                const card=element('div','sp-att-day is-holiday'+(data.days.slice(i,end+1).some(x=>x.today)?' is-today':''));
+                card.style.gridColumn='span '+count;
+                const start=d.holiday.start_date.split('-'), finish=d.holiday.end_date.split('-');
+                const full=parts=>[parts[2],parts[1],parts[0]].join('/');
+                const range=d.holiday.start_date===d.holiday.end_date?full(start):
+                    start[0]===finish[0]&&start[1]===finish[1]?start[2]+'-'+full(finish):full(start)+' - '+full(finish);
+                card.title=d.holiday.title+' · '+d.holiday.start_date+' – '+d.holiday.end_date;
+                card.setAttribute('aria-label',card.title);
+                card.append(element('strong','sp-att-holiday-title',d.holiday.title),element('span','sp-att-holiday-date',range));
+                fragment.append(card);i=end;continue;
+            }
             const card=element('div','sp-att-day'+(d.scheduled?' is-scheduled':'')+(d.today?' is-today':'')+(d.status==='leave'?' is-leave':d.status==='present'?' is-present':''));
             const mark=element('span','sp-att-mark'+(d.status==='leave'?' is-leave':d.status==='present'?' is-present':''),d.status==='leave'?'P':d.status==='present'?'✓':'');
             if(d.scheduled)scheduled++;

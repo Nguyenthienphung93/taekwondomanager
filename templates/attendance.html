@@ -67,6 +67,51 @@
 .att-grid .att-table th:not(.att-code):not(.att-name),.att-grid .att-table td:not(.att-code):not(.att-name){user-select:none;-webkit-user-select:none}
 .att-grid.att-dragging,.att-grid.att-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .att-grid:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+
+.att-table th.att-holiday-day{background:#cbd5e1;color:#334155}
+.att-table td.att-holiday-block{background:#e2e8f0!important;color:#475569;white-space:normal;vertical-align:top;padding:8px 3px;border-color:#cbd5e1}
+.att-holiday-label{position:relative;top:auto;display:block;max-width:100%;font-weight:800;font-size:12px;overflow-wrap:anywhere;line-height:1.4;text-align:center}
+.att-holiday-label small{font-size:11px;font-weight:600;display:block;margin-top:4px;line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.att-holiday-swatch{display:inline-block;width:18px;height:20px;background:#cbd5e1;border-radius:4px;border:1px solid #94a3b8}
+.att-btn-holiday{background:#64748b}
+/* Hôm nay: một khung vàng liên tục, kể cả ô nghỉ lễ đã gộp. */
+.att-table{--att-today-border:#eab308}
+.att-table th.att-today-frame,.att-table td.att-today-frame{border-top:2px solid var(--att-today-border)}
+.att-table .att-today-left{border-left:2px solid var(--att-today-border)}
+.att-table .att-today-right{border-right:2px solid var(--att-today-border)}
+.att-table .att-today-bottom{border-bottom:2px solid var(--att-today-border)}
+.att-table tbody tr td.att-today{background:#dbeafe}
+.att-today-swatch{display:inline-block;width:18px;height:20px;border:2px solid #eab308;border-radius:4px;background:#fff}
+
+.holiday-dates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+
+.holiday-date-button{width:100%;min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:7px;color:#1e293b;font:inherit;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums}
+.holiday-date-button[aria-expanded="true"].is-active{border-color:#2563eb;box-shadow:0 0 0 2px #dbeafe}
+.holiday-date-button i{color:#475569}
+.holiday-range{border:1px solid #dbe3ed;border-radius:12px;background:#fff;box-shadow:0 5px 18px #0f172a0d;padding:12px;margin:-3px 0 12px}
+.holiday-range-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#1e3a8a;text-align:center}
+.holiday-nav{width:32px;height:32px;border:1px solid #dbe3ed;border-radius:7px;background:#f8fafc;color:#1e3a8a;cursor:pointer;flex-shrink:0}
+.holiday-nav:disabled,.holiday-cal-day:disabled{opacity:.4;cursor:not-allowed}
+.holiday-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:8px 0}
+.holiday-month-name{font-weight:800;color:#172554;text-align:center;margin:8px 0}
+.holiday-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,36px);gap:3px 0}
+.holiday-weekday{font-size:11px;color:#64748b;text-align:center;padding:5px 0;font-weight:700}
+.holiday-cal-day{font:inherit;font-weight:600;color:#334155;border:0;background:transparent;cursor:pointer;border-radius:7px;min-width:0;padding:0}
+.holiday-cal-day:hover{background:#eaf2ff}
+.holiday-cal-day.is-today{box-shadow:inset 0 0 0 1px #94a3b8}
+.holiday-cal-day.is-between,.holiday-cal-day.is-preview{background:#dbeafe;border-radius:0;color:#1d4ed8}
+.holiday-cal-day.is-preview{background:#edf4ff}
+.holiday-cal-day.is-start,.holiday-cal-day.is-end{background:#2563eb!important;color:white;border-radius:7px;box-shadow:none}
+.holiday-cal-day:focus-visible,.holiday-nav:focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
+.holiday-range-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #e2e8f0;padding-top:8px}
+.holiday-range-foot .att-btn{min-height:32px;padding:7px 15px}
+@media(max-width:550px){.holiday-months{grid-template-columns:minmax(0,1fr)}.holiday-months>section:nth-child(2){display:none}.holiday-month-grid{grid-template-rows:auto repeat(6,34px)}}
+
+.holiday-actions{display:flex;justify-content:flex-end;gap:8px;margin:12px 0 18px}
+.holiday-list{max-height:300px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px;padding:8px}
+.holiday-row{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid #e2e8f0}
+.holiday-row>div{flex:1;min-width:0;overflow-wrap:anywhere}.holiday-row small{display:block;color:#64748b;margin-top:4px}
+@media(max-width:500px){.holiday-dates{grid-template-columns:1fr}.holiday-row{flex-wrap:wrap}}
 </style>
 <section class="att-page">
   <h2><i class="fa-solid fa-calendar-check"></i> Bảng điểm danh</h2>
@@ -80,27 +125,196 @@
     <button class="att-btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Lọc</button>
     <a class="att-btn att-btn-neutral" href="{{ url_for('attendance') }}">Đặt lại</a>
     <button class="att-btn att-btn-off" id="attOpen" type="button" {% if error %}disabled{% endif %}><i class="fa-regular fa-calendar-minus"></i> Nghỉ phép</button>
+    <button class="att-btn att-btn-holiday" id="holidayOpen" type="button"><i class="fa-solid fa-calendar-day"></i> Nghỉ lễ</button>
   </form>
   {% if error %}<div class="att-alert" role="alert">{{ error }}</div>{% endif %}
-  <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span>Ô trống: chưa ghi nhận</span></div></div>
+  <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span class="att-today-swatch" aria-hidden="true"></span> Hôm nay <span class="att-holiday-swatch"></span> Nghỉ lễ <span>Ô trống: chưa ghi nhận</span></div></div>
   <div class="att-grid" tabindex="0" aria-label="Bảng điểm danh. Bôi đen mã và họ tên để sao chép; giữ chuột trái và kéo ở phần bên phải để cuộn bảng.">
     <table class="att-table">
-      <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for c in columns %}<th class="att-day {% if c.today %}att-today{% endif %}">{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}</tr></thead>
+      <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for group in column_groups %}{% set frame_today = group.columns|selectattr('today')|list|length > 0 %}{% for c in group.columns %}<th class="att-day {% if c.today %}att-today{% endif %} {% if c.holiday %}att-holiday-day{% endif %}{% if frame_today %} att-today-frame{% if loop.first %} att-today-left{% endif %}{% if loop.last %} att-today-right{% endif %}{% if not students %} att-today-bottom{% endif %}{% endif %}" {% if c.today %}aria-current="date"{% endif %} {% if c.holiday %}title="{{ c.holiday.title }}"{% endif %}>{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}{% endfor %}</tr></thead>
       <tbody>
       {% for s in students %}
+        {% set first_student = loop.first %}{% set last_student = loop.last %}
         <tr><td class="att-code" title="{{ s.license }}">{{ s.license }}</td><td class="att-name" title="{{ s.name }}">{{ s.name }}</td><td>{{ s.birthdate }}</td><td>{{ s.gender }}</td>
-        {% for c in columns %}{% set key = (s.license,c.key) %}
-          <td class="att-day {% if c.today %}att-today{% endif %}">
+        {% for group in column_groups %}
+        {% if group.holiday %}
+          {% if first_student %}<td class="att-holiday-block{% if group.columns|selectattr('today')|list|length > 0 %} att-today-left att-today-right att-today-bottom{% endif %}" colspan="{{ group.columns|length }}" rowspan="{{ students|length }}" title="{{ group.holiday.title }} · {{ group.holiday.start_date }} – {{ group.holiday.end_date }}"><span class="att-holiday-label">{{ group.holiday.title }}<small>{% set start = group.holiday.start_date.split('-') %}{% set end = group.holiday.end_date.split('-') %}{% if start == end %}{{ start[2] }}/{{ start[1] }}/{{ start[0] }}{% elif start[:2] == end[:2] %}{{ start[2] }}-{{ end[2] }}/{{ end[1] }}/{{ end[0] }}{% else %}{{ start[2] }}/{{ start[1] }}/{{ start[0] }} - {{ end[2] }}/{{ end[1] }}/{{ end[0] }}{% endif %}</small></span></td>{% endif %}
+        {% else %}
+          {% set c = group.columns[0] %}{% set key = (s.license,c.key) %}
+          <td class="att-day {% if c.today %}att-today att-today-left att-today-right{% if last_student %} att-today-bottom{% endif %}{% endif %}">
           {% if key in present_map %}<span class="att-check" title="{{ present_map[key]|join('; ') }}" aria-label="Có mặt">✓</span>{% endif %}
           {% if key in leave_map %}<button type="button" class="att-p att-edit" data-license="{{ s.license }}" data-date="{{ c.key }}" data-reason="{{ leave_map[key] }}" title="{{ leave_map[key] }}" aria-label="Xem hoặc sửa nghỉ phép {{ s.name }} ngày {{ c.key }}">P</button>{% endif %}
           
           </td>
-        {% endfor %}</tr>
+        {% endif %}{% endfor %}</tr>
       {% else %}<tr><td colspan="{{ 4+columns|length }}" class="att-empty">Không có hội viên phù hợp.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
 </section>
+
+
+<dialog class="att-dialog" id="holidayDialog" aria-labelledby="holidayTitle" style="width:680px">
+  <div class="att-dialog-head"><h3 id="holidayTitle"><i class="fa-solid fa-calendar-day"></i> Nghỉ lễ</h3><button type="button" class="att-btn att-btn-red-icon" id="holidayClose" aria-label="Đóng">×</button></div>
+  <div class="att-dialog-body">
+    <form id="holidayForm">
+      <div class="att-field"><label for="holidayName">Nội dung nghỉ lễ</label><input id="holidayName" maxlength="150" required placeholder="VD: Tết dương lịch"></div>
+      <div class="holiday-dates">
+        <div class="att-field"><label for="holidayStartButton">Từ ngày</label><button class="holiday-date-button" type="button" id="holidayStartButton" aria-controls="holidayRange" aria-expanded="false"><span id="holidayStartText"></span><i class="fa-regular fa-calendar" aria-hidden="true"></i></button></div>
+        <div class="att-field"><label for="holidayEndButton">Đến ngày</label><button class="holiday-date-button" type="button" id="holidayEndButton" aria-controls="holidayRange" aria-expanded="false"><span id="holidayEndText"></span><i class="fa-regular fa-calendar" aria-hidden="true"></i></button></div>
+        <input type="hidden" id="holidayStart"><input type="hidden" id="holidayEnd">
+      </div>
+      <div id="holidayRange" class="holiday-range" role="group" aria-label="Chọn khoảng nghỉ lễ" hidden>
+        <div class="holiday-range-nav">
+          <button type="button" id="holidayPrev" class="holiday-nav" aria-label="Tháng trước"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+          <strong id="holidayRangePrompt" role="status" aria-live="polite">Chọn ngày bắt đầu</strong>
+          <button type="button" id="holidayNext" class="holiday-nav" aria-label="Tháng sau"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        </div>
+        <div id="holidayMonths" class="holiday-months"></div>
+        <div class="holiday-range-foot"><span id="holidayRangeSummary" class="att-muted"></span><button type="button" class="att-btn" id="holidayRangeDone">Xong</button></div>
+      </div>
+      <div class="att-muted">Áp dụng cho tất cả các lớp và ca. Ngày nghỉ không tính vào tổng ngày tập.</div>
+      <div class="holiday-actions"><button type="button" id="holidayReset" class="att-btn att-btn-neutral">Nhập mới</button><button type="submit" id="holidaySave" class="att-btn att-btn-holiday">Lưu nghỉ lễ</button></div>
+    </form>
+    <strong>Danh sách kỳ nghỉ</strong>
+    <div id="holidayList" class="holiday-list"></div>
+    <div id="holidayError" class="att-dialog-error" role="alert"></div>
+  </div>
+  <div class="att-dialog-foot"><button type="button" id="holidayDone" class="att-btn att-btn-neutral">Đóng</button></div>
+</dialog>
+<script>
+(()=>{
+  const $=id=>document.getElementById(id), dialog=$('holidayDialog'), form=$('holidayForm'), list=$('holidayList');
+  const csrf={{ csrf|tojson }}, today={{ today|tojson }}, endpoint={{ url_for('attendance_holidays')|tojson }}, saveUrl={{ url_for('attendance_holiday_save')|tojson }}, deleteUrl={{ url_for('attendance_holiday_delete')|tojson }};
+  let editing=null,busy=false,dirty=false;
+  function err(t){$('holidayError').textContent=t||'';}
+  function controls(on){busy=on;for(const b of dialog.querySelectorAll('button,input'))b.disabled=on;if(!rangePanel.hidden)renderRange();}
+  // Calendar stores ISO dates for the existing API; visible fields are always dd/mm/yyyy.
+  const rangePanel=$('holidayRange'), monthsHost=$('holidayMonths'), startField=$('holidayStart'), endField=$('holidayEnd');
+  const MIN_MONTH=1900*12, MAX_MONTH=2199*12+11;
+  let rangePhase='start', viewMonth=0, preview='', savedRange=null;
+  const monthIndex=iso=>Number(iso.slice(0,4))*12+Number(iso.slice(5,7))-1;
+  const isoDate=(y,m,d)=>String(y).padStart(4,'0')+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  function selectedRange(){return [startField.value,endField.value];}
+  function updateRangeFields(){
+    const [a,b]=selectedRange();
+    $('holidayStartText').textContent=a?dateText(a):'dd/mm/yyyy';
+    $('holidayEndText').textContent=b?dateText(b):'dd/mm/yyyy';
+    $('holidayRangeSummary').textContent=a&&b?dateText(a)+' – '+dateText(b):a?'Từ '+dateText(a)+' · Chọn ngày kết thúc':'Chưa chọn ngày';
+    $('holidayRangePrompt').textContent=rangePhase==='end'?'Chọn ngày kết thúc':'Chọn ngày bắt đầu';
+    $('holidayStartButton').classList.toggle('is-active',rangePhase==='start');
+    $('holidayEndButton').classList.toggle('is-active',rangePhase==='end');
+    $('holidayRangeDone').disabled=busy||!a||!b;
+  }
+  function paintRange(){
+    const [a,b]=selectedRange(), hover=rangePhase==='end'&&!b?preview:'';
+    const low=hover&&hover<a?hover:a, high=hover&&hover>a?hover:(hover?a:b);
+    for(const cell of monthsHost.querySelectorAll('[data-date]')){
+      const iso=cell.dataset.date, chosen=!!a&&iso===a||!!b&&iso===b;
+      cell.classList.toggle('is-start',!!a&&iso===a);
+      cell.classList.toggle('is-end',!!b&&iso===b);
+      cell.classList.toggle('is-between',!!a&&!!b&&iso>a&&iso<b);
+      cell.classList.toggle('is-preview',!!hover&&!!low&&iso>=low&&iso<=high&&!chosen);
+      cell.setAttribute('aria-pressed',String(chosen||!!a&&!!b&&iso>a&&iso<b));
+    }
+  }
+  function chooseDate(iso){
+    if(busy)return;
+    if(rangePhase==='start'||!startField.value){
+      startField.value=iso;endField.value='';rangePhase='end';
+    }else{
+      const first=startField.value;
+      startField.value=iso<first?iso:first;endField.value=iso<first?first:iso;
+      rangePhase='start';
+    }
+    preview='';updateRangeFields();paintRange();
+    if(endField.value)$('holidayRangePrompt').textContent='Đã chọn khoảng nghỉ';
+  }
+  function monthView(index){
+    const y=Math.floor(index/12), m=index%12;
+    const section=document.createElement('section'), title=document.createElement('div'), grid=document.createElement('div');
+    title.className='holiday-month-name';title.textContent='Tháng '+(m+1)+'/'+y;
+    grid.className='holiday-month-grid';
+    section.append(title,grid);
+    for(const text of ['T2','T3','T4','T5','T6','T7','CN']){const el=document.createElement('span');el.className='holiday-weekday';el.textContent=text;grid.append(el);}
+    const skip=(new Date(Date.UTC(y,m,1)).getUTCDay()+6)%7, length=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+    for(let n=0;n<42;n++){
+      const day=n-skip+1;
+      if(day<1||day>length){const blank=document.createElement('span');blank.setAttribute('aria-hidden','true');grid.append(blank);continue;}
+      const iso=isoDate(y,m,day), b=document.createElement('button');b.type='button';b.className='holiday-cal-day';b.dataset.date=iso;b.textContent=day;
+      b.setAttribute('aria-label',dateText(iso));b.disabled=busy||y<1900||y>2199;
+      if(iso===today)b.classList.add('is-today');
+      b.addEventListener('click',()=>chooseDate(iso));
+      b.addEventListener('pointerenter',()=>{if(rangePhase==='end'&&!endField.value){preview=iso;paintRange();}});
+      grid.append(b);
+    }
+    return section;
+  }
+  function renderRange(){
+    monthsHost.replaceChildren(monthView(viewMonth),monthView(viewMonth+1));
+    $('holidayPrev').disabled=busy||viewMonth<=MIN_MONTH;
+    $('holidayNext').disabled=busy||viewMonth>=MAX_MONTH;
+    updateRangeFields();paintRange();
+  }
+  function setRange(a,b){startField.value=a;endField.value=b;preview='';updateRangeFields();}
+  function closeRange(cancel=false){
+    if(cancel&&savedRange)setRange(...savedRange);
+    rangePanel.hidden=true;preview='';savedRange=null;
+    $('holidayStartButton').setAttribute('aria-expanded','false');$('holidayEndButton').setAttribute('aria-expanded','false');
+  }
+  function openRange(phase){
+    if(busy)return;
+    if(rangePanel.hidden)savedRange=selectedRange();
+    rangePhase=phase==='end'&&startField.value?'end':'start';
+    preview='';
+    const base=rangePhase==='end'?(endField.value||startField.value):startField.value||today;
+    viewMonth=Math.min(MAX_MONTH,Math.max(MIN_MONTH,monthIndex(base)));
+    rangePanel.hidden=false;
+    $('holidayStartButton').setAttribute('aria-expanded','true');$('holidayEndButton').setAttribute('aria-expanded','true');
+    renderRange();
+  }
+  $('holidayStartButton').addEventListener('click',()=>openRange('start'));
+  $('holidayEndButton').addEventListener('click',()=>openRange('end'));
+  $('holidayPrev').addEventListener('click',()=>{if(!busy&&viewMonth>MIN_MONTH){viewMonth--;preview='';renderRange();}});
+  $('holidayNext').addEventListener('click',()=>{if(!busy&&viewMonth<MAX_MONTH){viewMonth++;preview='';renderRange();}});
+  $('holidayRangeDone').addEventListener('click',()=>{if(!busy&&startField.value&&endField.value){closeRange();$('holidayEndButton').focus();}});
+  monthsHost.addEventListener('pointerleave',()=>{preview='';paintRange();});
+  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'&&!rangePanel.hidden&&!busy){e.preventDefault();e.stopPropagation();closeRange(true);$('holidayStartButton').focus();}});
+  function reset(){editing=null;$('holidayName').value='';closeRange();rangePhase='start';setRange(today,today);$('holidaySave').textContent='Lưu nghỉ lễ';err('');}
+  async function call(url,body){
+    const opts={credentials:'same-origin',cache:'no-store',headers:{'X-Attendance-CSRF':csrf,'Accept':'application/json'}};
+    if(body!==undefined){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
+    const res=await fetch(url,opts), data=await res.json();
+    if(!res.ok||!data.ok)throw new Error(data.message||'Không kết nối được máy chủ.');
+    return data;
+  }
+  function btn(text,cls,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.className='att-btn '+cls;b.addEventListener('click',fn);return b;}
+  function dateText(s){return s.split('-').reverse().join('/');}
+  async function load(){
+    const d=await call(endpoint);list.replaceChildren();
+    if(!d.holidays.length){list.textContent='Chưa có kỳ nghỉ.';return;}
+    for(const e of d.holidays){
+      const row=document.createElement('div');row.className='holiday-row';
+      const detail=document.createElement('div'), title=document.createElement('strong'), range=document.createElement('small');
+      title.textContent=e.title;range.textContent=dateText(e.start_date)+' – '+dateText(e.end_date);detail.append(title,range);
+      row.append(detail,btn('Sửa','att-btn-neutral',()=>{editing=e.id;$('holidayName').value=e.title;closeRange();rangePhase='start';setRange(e.start_date,e.end_date);$('holidaySave').textContent='Cập nhật';err('');$('holidayName').focus();}),
+        btn('Xóa','att-btn-danger',async()=>{if(busy||!confirm('Xóa kỳ nghỉ '+e.title+'? Dữ liệu điểm danh cũ vẫn được giữ.'))return;controls(true);err('');try{await call(deleteUrl,{id:e.id});dirty=true;reset();await load();}catch(ex){err(ex.message);}finally{controls(false);}}));
+      list.append(row);
+    }
+  }
+  function close(){if(!busy)dialog.close();}
+  $('holidayOpen').addEventListener('click',async()=>{reset();dirty=false;dialog.showModal();controls(true);try{await load();}catch(ex){list.textContent='';err(ex.message);}finally{controls(false);}});
+  $('holidayClose').addEventListener('click',close);$('holidayDone').addEventListener('click',close);$('holidayReset').addEventListener('click',reset);
+  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  dialog.addEventListener('close',()=>{if(dirty)location.reload();});
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();if(busy)return;
+    const title=$('holidayName').value.trim(), start_date=$('holidayStart').value,end_date=$('holidayEnd').value;
+    if(!title||!start_date||!end_date||end_date<start_date){err('Nhập đầy đủ nội dung và khoảng ngày hợp lệ.');return;}
+    closeRange();err('');controls(true);try{await call(saveUrl,{id:editing,title,start_date,end_date});dirty=true;reset();await load();}catch(ex){err(ex.message);}finally{controls(false);}
+  });
+})();
+</script>
 
 <dialog class="att-dialog" id="attDialog" aria-labelledby="attDialogTitle">
   <div class="att-dialog-head"><div><h3 id="attDialogTitle">Nghỉ có phép</h3><span class="att-muted" id="attNow"></span></div><button type="button" class="att-btn att-btn-red-icon" id="attClose" aria-label="Đóng" title="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
@@ -375,6 +589,42 @@
     event.stopImmediatePropagation();
     suppressClick = false;
   }, true);
+})();
+</script>
+
+
+<script>
+(() => {
+  const grid=document.querySelector('.att-grid');
+  if(!grid)return;
+  const labels=Array.from(grid.querySelectorAll('.att-holiday-label'));
+  const header=grid.querySelector('thead th');
+  if(!labels.length||!header)return;
+  const offsets=new WeakMap();
+  let frame=0;
+  function update(){
+    frame=0;
+    // Keep the label just below the frozen table header, bounded by its merged cell.
+    const top=Math.max(grid.getBoundingClientRect().top+grid.clientTop,header.getBoundingClientRect().bottom)+6;
+    const positions=labels.map(label=>{
+      const cell=label.closest('td'), rect=cell.getBoundingClientRect(), box=label.getBoundingClientRect();
+      const naturalTop=box.top-(offsets.get(label)||0);
+      const bottom=rect.bottom-(parseFloat(getComputedStyle(cell).paddingBottom)||0)-1;
+      return Math.max(0,Math.min(top-naturalTop,bottom-naturalTop-box.height));
+    });
+    labels.forEach((label,i)=>{
+      offsets.set(label,positions[i]);
+      label.style.transform='translateY('+positions[i]+'px)';
+    });
+  }
+  function schedule(){if(!frame)frame=requestAnimationFrame(update);}
+  grid.addEventListener('scroll',schedule,{passive:true});
+  window.addEventListener('scroll',schedule,{passive:true,capture:true});
+  window.addEventListener('resize',schedule,{passive:true});
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(schedule);observer.observe(grid);observer.observe(grid.querySelector('table'));
+  }
+  schedule();
 })();
 </script>
 

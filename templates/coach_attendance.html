@@ -70,6 +70,21 @@
 .att-grid.att-dragging,.att-grid.att-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .att-grid:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .manual-tile .manual-return-badge{color:#9a3412;font-weight:800;font-size:12px;background:#fff1db;border-radius:6px;padding:3px 4px}.manual-return-badge[hidden]{display:none!important}
+
+.att-table th.att-holiday-day{background:#cbd5e1;color:#334155}
+.att-table td.att-holiday-block{background:#e2e8f0!important;color:#475569;white-space:normal;vertical-align:top;padding:8px 3px;border-color:#cbd5e1}
+.att-holiday-label{position:sticky;top:48px;display:block;max-width:100%;font-weight:800;font-size:12px;overflow-wrap:anywhere;line-height:1.4;text-align:center}
+.att-holiday-label small{font-size:11px;font-weight:600;display:block;margin-top:4px;line-height:1.35;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.att-holiday-swatch{display:inline-block;width:18px;height:20px;background:#cbd5e1;border-radius:4px;border:1px solid #94a3b8}
+.att-btn-holiday{background:#64748b}
+/* Hôm nay: một khung vàng liên tục, kể cả ô nghỉ lễ đã gộp. */
+.att-table{--att-today-border:#eab308}
+.att-table th.att-today-frame,.att-table td.att-today-frame{border-top:2px solid var(--att-today-border)}
+.att-table .att-today-left{border-left:2px solid var(--att-today-border)}
+.att-table .att-today-right{border-right:2px solid var(--att-today-border)}
+.att-table .att-today-bottom{border-bottom:2px solid var(--att-today-border)}
+.att-table tbody tr td.att-today{background:#dbeafe}
+.att-today-swatch{display:inline-block;width:18px;height:20px;border:2px solid #eab308;border-radius:4px;background:#fff}
 </style>
 <section class="att-page">
   <h2><i class="fa-solid fa-calendar-check"></i> Bảng điểm danh</h2>
@@ -84,20 +99,25 @@
     <button class="att-btn manual-open" type="button" id="manualOpen"><i class="fa-solid fa-clipboard-check"></i> Chấm công</button>
   </form>
   {% if error %}<div class="att-alert" role="alert">{{ error }}</div>{% endif %}
-  <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span>Ô trống: chưa ghi nhận</span></div></div>
+  <div class="att-meta"><strong>{{ students|length }} hội viên đang hoạt động · {{ leave_count }} lượt có phép</strong><div class="att-legend"><span class="att-check">✓</span> Có mặt <span class="att-p">P</span> Nghỉ có phép <span class="att-today-swatch" aria-hidden="true"></span> Hôm nay <span class="att-holiday-swatch"></span> Nghỉ lễ <span>Ô trống: chưa ghi nhận</span></div></div>
   <div class="att-grid" tabindex="0" aria-label="Bảng điểm danh. Bôi đen mã và họ tên để sao chép; giữ chuột trái và kéo ở phần bên phải để cuộn bảng.">
     <table class="att-table">
-      <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for c in columns %}<th class="att-day {% if c.today %}att-today{% endif %}">{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}</tr></thead>
+      <thead><tr><th class="att-code">Mã HV</th><th class="att-name">Họ tên</th><th class="att-birth">Ngày sinh</th><th class="att-gender">Giới tính</th>{% for group in column_groups %}{% set frame_today = group.columns|selectattr('today')|list|length > 0 %}{% for c in group.columns %}<th class="att-day {% if c.today %}att-today{% endif %} {% if c.holiday %}att-holiday-day{% endif %}{% if frame_today %} att-today-frame{% if loop.first %} att-today-left{% endif %}{% if loop.last %} att-today-right{% endif %}{% if not students %} att-today-bottom{% endif %}{% endif %}" {% if c.today %}aria-current="date"{% endif %} {% if c.holiday %}title="{{ c.holiday.title }}"{% endif %}>{{ c.day }}<small>{{ c.weekday }}</small></th>{% endfor %}{% endfor %}</tr></thead>
       <tbody>
       {% for s in students %}
+        {% set first_student = loop.first %}{% set last_student = loop.last %}
         <tr><td class="att-code" title="{{ s.license }}">{{ s.license }}</td><td class="att-name" title="{{ s.name }}">{{ s.name }}</td><td>{{ s.birthdate }}</td><td>{{ s.gender }}</td>
-        {% for c in columns %}{% set key = (s.license,c.key) %}
-          <td class="att-day {% if c.today %}att-today{% endif %}">
+        {% for group in column_groups %}
+        {% if group.holiday %}
+          {% if first_student %}<td class="att-holiday-block{% if group.columns|selectattr('today')|list|length > 0 %} att-today-left att-today-right att-today-bottom{% endif %}" colspan="{{ group.columns|length }}" rowspan="{{ students|length }}" title="{{ group.holiday.title }} · {{ group.holiday.start_date }} – {{ group.holiday.end_date }}"><span class="att-holiday-label">{{ group.holiday.title }}<small>{% set start = group.holiday.start_date.split('-') %}{% set end = group.holiday.end_date.split('-') %}{% if start == end %}{{ start[2] }}/{{ start[1] }}/{{ start[0] }}{% elif start[:2] == end[:2] %}{{ start[2] }}-{{ end[2] }}/{{ end[1] }}/{{ end[0] }}{% else %}{{ start[2] }}/{{ start[1] }}/{{ start[0] }} - {{ end[2] }}/{{ end[1] }}/{{ end[0] }}{% endif %}</small></span></td>{% endif %}
+        {% else %}
+          {% set c = group.columns[0] %}{% set key = (s.license,c.key) %}
+          <td class="att-day {% if c.today %}att-today att-today-left att-today-right{% if last_student %} att-today-bottom{% endif %}{% endif %}">
           {% if key in present_map %}<span class="att-check" title="{{ present_map[key]|join('; ') }}" aria-label="Có mặt">✓</span>{% endif %}
           {% if key in leave_map %}<button type="button" class="att-p att-view" data-license="{{ s.license }}" data-name="{{ s.name }}" data-date="{{ c.key }}" data-reason="{{ leave_map[key] }}" title="{{ leave_map[key] }}" aria-label="Xem nghỉ phép {{ s.name }} ngày {{ c.key }}">P</button>{% endif %}
           
           </td>
-        {% endfor %}</tr>
+        {% endif %}{% endfor %}</tr>
       {% else %}<tr><td colspan="{{ 4+columns|length }}" class="att-empty">Không có hội viên phù hợp.</td></tr>{% endfor %}
       </tbody>
     </table>
@@ -283,9 +303,9 @@
   const serverNow=()=>Date.now()+serverOffset;
   const setControls=()=>{
     const lock=loading||saving||transitioning;
-    cls.disabled=lock||cls.options.length<=1;
-    shift.disabled=lock||shift.options.length<=1;
-    search.disabled=saving||transitioning||!state;
+    cls.disabled=lock||!!(state&&state.holiday)||cls.options.length<=1;
+    shift.disabled=lock||!!(state&&state.holiday)||shift.options.length<=1;
+    search.disabled=saving||transitioning||!state||state.blocked;
     $('manualDone').disabled=saving||transitioning;
     $('manualClose').disabled=saving||transitioning;
     $('manualSave').disabled=lock||!pending.size||!state||state.blocked;
@@ -320,7 +340,7 @@
   function empty(msg){const d=document.createElement('div');d.className='manual-empty';d.textContent=msg;tiles.replaceChildren(d);}
   async function jsonResponse(res){
     let data;try{data=await res.json();}catch(e){throw new Error('Phiên đăng nhập đã hết hoặc máy chủ chưa cập nhật.');}
-    if(!res.ok||!data.ok)throw new Error(data.message||'Không kết nối được máy chủ.');
+    if(!res.ok||!data.ok){const error=new Error(data.message||'Không kết nối được máy chủ.');error.holiday=data.holiday;throw error;}
     return data;
   }
   function isPresent(code){return pending.has(code)?pending.get(code):baseline.has(code);}
@@ -356,8 +376,13 @@
       const data=await jsonResponse(await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{'X-Attendance-CSRF':csrf}}));
       if(id!==activeRead||!dialog.open)return false;
       if(!data.blocked&&!Array.isArray(data.present_codes))throw new Error('Cần cập nhật app.py phiên bản lưu nhóm.');
+      if(restore&&data.holiday){
+        state=data;serverOffset=Date.parse(data.time)-Date.now();
+        setStatus('Bản nháp trước đó vẫn được giữ trong tab. Liên hệ Admin để đối chiếu.');
+        empty(data.message);return true;
+      }
       if(restore&&(data.date!==restore.date||data.classroom!==restore.classroom||Number(data.shift)!==Number(restore.shift)||data.blocked)){
-        throw new Error('Không thể khôi phục bản nháp ca cũ. Liên hệ Admin; bản nháp chưa bị xóa.');
+        throw new Error((data.holiday?data.message+' ':'')+'Không thể khôi phục bản nháp ca cũ. Liên hệ Admin; bản nháp chưa bị xóa.');
       }
       const sessionChanged=!state||state.date!==data.date||state.classroom!==data.classroom||Number(state.shift)!==Number(data.shift);
       if(sessionChanged&&pending.size)throw new Error('Chưa lưu bản nháp của ca đang chọn.');
@@ -375,7 +400,7 @@
       }
       cls.replaceChildren(...data.classes.map(c=>{const o=new Option(c.label,c.key);o.disabled=!c.available;return o;}));
       cls.value=data.classroom;fillShifts(data.shift);
-      if(data.blocked){setStatus(data.message);empty('Không có lớp được phép điểm danh hôm nay.');return true;}
+      if(data.blocked){setStatus(data.holiday?'':data.message);empty(data.message||'Không có lớp được phép điểm danh hôm nay.');return true;}
       for(const s of data.students)known.set(s.license,s);
       const list=[...data.students];
       // Khi bỏ tìm kiếm, người học bù vừa chọn nhưng chưa lưu vẫn hiện trong ca.
@@ -473,7 +498,7 @@
         nextAutoAt=Date.now()+PERIOD;keepDraft();return true;
       }catch(e){
         // Nếu máy chủ ghi một phần rồi lỗi, giữ phần chưa xác nhận để retry.
-        nextAutoAt=Date.now()+60000;keepDraft();setStatus((e.name==="AbortError"?"Máy chủ phản hồi quá lâu.":e.message)+' (Giữ bản nháp; bấm Tạm lưu để thử lại.)');return false;
+        nextAutoAt=Date.now()+60000;keepDraft();if(e.holiday){state.blocked=true;state.holiday=e.holiday;empty(e.message);setStatus('Bản nháp vẫn được giữ trong tab. Liên hệ Admin để đối chiếu.');return false;}setStatus((e.name==="AbortError"?"Máy chủ phản hồi quá lâu.":e.message)+' (Giữ bản nháp; bấm Tạm lưu để thử lại.)');return false;
       }finally{saving=false;savePromise=null;refresh();}
     })();
     return savePromise;
@@ -526,6 +551,11 @@
   });
   async function finish(){
     if(saving||transitioning)return;
+    if(state&&state.holiday&&pending.size){
+      keepDraft();
+      if(confirm('CLB đang nghỉ lễ. Bản nháp chưa lưu vẫn được giữ trong tab để Admin đối chiếu. Đóng bảng?')){changed=false;dialog.close();}
+      return;
+    }
     cancelHold();clearTimeout(searchTimer);++activeRead;loading=false;
     transitioning=true;refresh();
     try{if(await drain())dialog.close();}
