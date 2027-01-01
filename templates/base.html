@@ -604,6 +604,26 @@
         line-height:1;flex-shrink:0;
     }
     #sidebar .feedback-nav .feedback-notification-count[hidden]{display:none!important}
+    /* Phản hồi có thêm badge nên không dùng quy tắc ẩn phần tử cuối của menu.
+       Khi thu gọn, ẩn chính xác nhãn và đưa icon về giữa như các mục khác. */
+    #sidebar.collapsed > a.feedback-nav{
+        display:flex!important;
+        align-items:center!important;
+        justify-content:center!important;
+        padding-left:0!important;
+        padding-right:0!important;
+        gap:0!important;
+    }
+    #sidebar.collapsed > a.feedback-nav > .feedback-nav-label{
+        display:none!important;
+    }
+    #sidebar.collapsed > a.feedback-nav > .mi{
+        display:inline-flex!important;
+        align-items:center;
+        justify-content:center;
+        flex:0 0 auto;
+        margin:0!important;
+    }
     #sidebar.collapsed .feedback-nav .feedback-notification-count{
         position:absolute;top:3px;right:3px;z-index:3;margin:0;
         min-width:18px;height:18px;font-size:10px;padding:0 3px;
@@ -664,9 +684,9 @@
         <a href="/activities"><span class="mi">📅</span><span>Hoạt động</span></a>
         <a href="/reports"><span class="mi">📊</span><span>Báo cáo</span></a>
         <a href="/notifications"><span class="mi">🔔</span><span>Thông báo</span></a>
-        <a href="{{ url_for('admin_feedback') }}" class="feedback-nav" data-tooltip="Phản hồi">
-            <span class="mi">📨</span>
-            <span>Phản hồi</span>
+        <a href="{{ url_for('admin_feedback') }}" class="feedback-nav" data-tooltip="Phản hồi" aria-label="Phản hồi">
+            <span class="mi" aria-hidden="true">📨</span>
+            <span class="feedback-nav-label">Phản hồi</span>
             <b id="feedbackNotificationCount" class="feedback-notification-count"
                aria-label="Phản hồi đang chờ xử lý" hidden></b>
         </a>
@@ -1079,6 +1099,10 @@ document.addEventListener("DOMContentLoaded",function(){
                 badge.textContent = data.count > 99 ? "99+" : String(data.count);
                 badge.setAttribute("aria-label", data.count + " phản hồi đang chờ xử lý");
                 badge.title = data.count + " phản hồi đang chờ xử lý";
+                if (badge.parentElement) {
+                    badge.parentElement.setAttribute("aria-label", data.count > 0
+                        ? "Phản hồi, " + data.count + " đang chờ xử lý" : "Phản hồi");
+                }
                 if(data.count > 0) badge.removeAttribute("hidden");
                 else badge.setAttribute("hidden", "");
             }catch(e){}
