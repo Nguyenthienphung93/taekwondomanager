@@ -26,7 +26,8 @@
             grid-template-columns: 1.05fr .95fr;
             background: rgba(255,255,255,.96);
             border-radius: 28px;
-            overflow: hidden;
+            max-height: 90vh;
+            overflow: auto;
             box-shadow: 0 28px 90px rgba(0,0,0,.35);
         }
 
@@ -220,11 +221,12 @@
             <h2>Đăng nhập học viên</h2>
             <p class="login-sub">Dùng Mã HV hoặc SĐT để đăng nhập.</p>
 
-            {% with messages=get_flashed_messages() %}
-                {% if messages %}
-                    <div class="toast-popup">{{ messages[0] }}</div>
+            {% set login_messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in login_messages if category != 'student_reset_error' %}
+                {% if loop.first %}
+                    <div class="toast-popup" role="status">{{ message }}</div>
                 {% endif %}
-            {% endwith %}
+            {% endfor %}
 
             <form method="post" action="{{ url_for('student_login') }}">
                 <div class="login-field">
@@ -247,12 +249,12 @@
         </section>
     </main>
 
-    <div id="forgotModal" class="forgot-modal-bg">
-        <div class="forgot-modal-box">
+    <div id="forgotModal" class="forgot-modal-bg"{% if request.args.get('reset') == '1' %} style="display:flex"{% endif %}>
+        <div class="forgot-modal-box" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
             <div class="forgot-modal-head">
                 <div>
-                    <h2>Quên mật khẩu</h2>
-                    <p>Xác minh thông tin để cài lại tài khoản mặc định.</p>
+                    <h2 id="forgotTitle">Quên mật khẩu</h2>
+                    <p>Nhập mã hội viên, ngày sinh và SĐT mới để cài lại mật khẩu.</p>
                 </div>
 
                 <button type="button" onclick="closeForgotModal()">×</button>
@@ -260,20 +262,24 @@
 
             <form method="post" action="{{ url_for('student_login') }}" class="forgot-form">
                 <input type="hidden" name="action" value="forgot_password">
+                {% for category, message in login_messages if category == 'student_reset_error' %}
+                    <div class="forgot-error" role="alert">{{ message }}</div>
+                {% endfor %}
 
                 <div class="login-field">
-                    <label>Mã HV / Username</label>
-                    <input name="reset_username" placeholder="Nhập Mã HV hoặc Username" required>
+                    <label for="resetUsername">Mã hội viên</label>
+                    <input id="resetUsername" name="reset_username" placeholder="Nhập mã hội viên" maxlength="100" required>
                 </div>
 
                 <div class="login-field">
-                    <label>Ngày tháng năm sinh</label>
-                    <input name="reset_birthdate" placeholder="dd/mm/yyyy" maxlength="10" required>
+                    <label for="resetBirthdate">Ngày tháng năm sinh</label>
+                    <input id="resetBirthdate" name="reset_birthdate" placeholder="dd/mm/yyyy" maxlength="10" required>
                 </div>
 
                 <div class="login-field">
-                    <label>SĐT đăng ký ban đầu</label>
-                    <input name="reset_phone" placeholder="Nhập SĐT đã đăng ký" required>
+                    <label for="resetPhone">SĐT mới</label>
+                    <input id="resetPhone" name="reset_phone" type="tel" placeholder="Nhập số điện thoại mới" maxlength="30" autocomplete="off" required>
+                    <p class="forgot-help">SĐT mới sẽ được cập nhật vào hồ sơ hội viên và dùng làm mật khẩu đăng nhập.</p>
                 </div>
 
                 <div class="forgot-actions">
@@ -305,7 +311,12 @@
     })();
 
     function openForgotModal() {
-        document.getElementById("forgotModal").style.display = "flex";
+        const modal = document.getElementById("forgotModal");
+        const member = document.getElementById("resetUsername");
+        const login = document.getElementById("studentUsername");
+        if (!member.value && login.value) member.value = login.value;
+        modal.style.display = "flex";
+        member.focus();
     }
 
     function closeForgotModal() {
@@ -440,6 +451,25 @@
 
         .forgot-form {
             padding: 20px 22px 22px;
+        }
+
+        .forgot-error {
+            margin: 0 0 14px;
+            padding: 10px 12px;
+            border: 1px solid #fca5a5;
+            border-radius: 10px;
+            background: #fef2f2;
+            color: #991b1b;
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.45;
+        }
+
+        .forgot-help {
+            margin: 7px 0 0;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #64748b;
         }
 
         .forgot-warning {
