@@ -6746,6 +6746,74 @@ def students_delete(license_code):
     flash(f'Đã xoá học viên: {license_code}', "success")
     return back_to_current_page("students")
 
+def student_default_password_update(student, new_phone):
+    """Chỉ đồng bộ mật khẩu mặc định khi Admin thay đổi SĐT."""
+    old_phone = str(student.get("phonenumber") or "").strip()
+    new_phone = str(new_phone or "").strip()
+    if old_phone == new_phone:
+        return {}
+
+    old_hash = str(student.get("portal_password_hash") or "").strip()
+    # Phiên bản cũ tạo hash từ SĐT nguyên văn, còn Quên mật khẩu
+    # tạo hash từ SĐT chỉ gồm chữ số. Nhận diện cả hai dạng cũ.
+    old_candidates = {old_phone, normalize_phone_web(old_phone)} - {""}
+    is_default = not old_hash or any(
+        check_password_hash(old_hash, candidate)
+        for candidate in old_candidates
+    )
+    if not is_default:
+        return {}
+
+    new_default = normalize_phone_web(new_phone)
+    return {
+        # Nếu xóa SĐT, vô hiệu mật khẩu mặc định cũ.
+        # Học viên có mật khẩu riêng không bị ảnh hưởng.
+        "portal_password_hash": generate_password_hash(new_default)
+        if new_default else ""
+    }
+
+
+def student_account_snapshot_filter(query, student, fields):
+    """Không ghi đè nếu thông tin tài khoản đã đổi trong lúc đang lưu."""
+    for field in fields:
+        previous = student.get(field)
+        if previous is None:
+            query = query.is_(field, "null")
+        else:
+            query = query.eq(field, previous)
+    return query
+
+
+def update_student_admin_profile(license_code, payload):
+    if "phonenumber" not in payload:
+        return supabase.table(STUDENT_TABLE).update(payload).eq(
+            "license", license_code
+        ).execute()
+
+    # Lưu SĐT và hash trong cùng một lệnh cập nhật.
+    # Nếu học viên vừa đổi mật khẩu riêng, đọc lại trước khi quyết định.
+    for _ in range(3):
+        rows = supabase.table(STUDENT_TABLE).select(
+            "phonenumber,portal_password_hash"
+        ).eq("license", license_code).limit(1).execute().data or []
+        if not rows:
+            raise ValueError("Không tìm thấy hội viên cần cập nhật.")
+
+        student = rows[0]
+        changes = dict(payload)
+        changes.update(student_default_password_update(student, payload["phonenumber"]))
+        query = supabase.table(STUDENT_TABLE).update(changes).eq(
+            "license", license_code
+        )
+        result = student_account_snapshot_filter(
+            query, student, ("phonenumber", "portal_password_hash")
+        ).execute()
+        if result.data:
+            return result
+
+    raise ValueError("Thông tin tài khoản vừa thay đổi. Vui lòng thử lưu lại.")
+
+
 @app.post('/students/<license_code>/update')
 def students_update(license_code):
     form = request.form
@@ -6854,13 +6922,11 @@ def students_update(license_code):
         ).strip(),
     }
 
-    supabase.table(STUDENT_TABLE) \
-        .update(payload) \
-        .eq(
-            'license',
-            license_code
-        ) \
-        .execute()
+    try:
+        update_student_admin_profile(license_code, payload)
+    except Exception:
+        flash("Không thể cập nhật hội viên. Vui lòng tải lại trang và thử lại.", "danger")
+        return back_to_current_page("students")
 
     flash(
         f"Đã cập nhật học viên: {license_code}",
@@ -11089,10 +11155,7 @@ def api_student_field_update():
         # CẬP NHẬT CÁC TRƯỜNG KHÁC
         # Sau khi sửa student, quét lại các bảng liên quan.
         # =========================
-        supabase.table(STUDENT_TABLE) \
-            .update({field: value}) \
-            .eq("license", license_code) \
-            .execute()
+        update_student_admin_profile(license_code, {field: value})
 
         # Nếu sửa các thông tin có thể ảnh hưởng bảng khác thì đồng bộ lại
         fields_need_sync = {
@@ -14306,40 +14369,46 @@ def setup():
     )
 
 def ensure_student_portal_account(student):
-    """
-    Tạo tài khoản mặc định cho học viên nếu chưa có:
-    username = Mã HV
-    password = SĐT
-    """
+    """Tạo tài khoản mặc định nếu chưa có, không ghi đè tài khoản đã đổi."""
     if not student:
         return {}
 
     license_code = str(student.get("license") or "").strip()
-    phone = str(student.get("phonenumber") or "").strip()
-
     if not license_code:
         return student
 
-    update_data = {}
+    try:
+        for _ in range(3):
+            phone = normalize_phone_web(student.get("phonenumber"))
+            update_data = {}
+            if not str(student.get("portal_username") or "").strip():
+                update_data["portal_username"] = license_code
+            if not str(student.get("portal_password_hash") or "").strip() and phone:
+                update_data["portal_password_hash"] = generate_password_hash(phone)
+            if not update_data:
+                return student
 
-    if not str(student.get("portal_username") or "").strip():
-        update_data["portal_username"] = license_code
+            query = supabase.table(STUDENT_TABLE).update(update_data).eq(
+                "license", license_code
+            )
+            result = student_account_snapshot_filter(
+                query, student, ("phonenumber", "portal_password_hash", "portal_username")
+            ).execute()
+            if result.data:
+                student.update(update_data)
+                return student
 
-    if not str(student.get("portal_password_hash") or "").strip() and phone:
-        update_data["portal_password_hash"] = generate_password_hash(phone)
+            rows = supabase.table(STUDENT_TABLE).select("*").eq(
+                "license", license_code
+            ).limit(1).execute().data or []
+            if not rows:
+                return {}
+            student = rows[0]
+    except Exception as e:
+        print("[PORTAL ACCOUNT INIT ERROR]", type(e).__name__)
 
-    if update_data:
-        try:
-            supabase.table(STUDENT_TABLE) \
-                .update(update_data) \
-                .eq("license", license_code) \
-                .execute()
-
-            student.update(update_data)
-        except Exception as e:
-            print("[PORTAL ACCOUNT INIT ERROR]", e)
-
-    return student
+    # Không xác nhận tài khoản từ dữ liệu cũ nếu không thể khởi tạo.
+    return {}
 
 
 def get_logged_student():
@@ -15023,8 +15092,6 @@ def student_login():
         matched = None
 
         for s in students:
-            ensure_student_portal_account(s)
-
             portal_username = str(s.get("portal_username") or "").strip()
             license_code = str(s.get("license") or "").strip()
             phone = str(s.get("phonenumber") or "").strip()
@@ -15038,14 +15105,11 @@ def student_login():
             flash("Không tìm thấy tài khoản học viên.", "danger")
             return redirect(url_for("student_login"))
 
+        # Chỉ khởi tạo tài khoản được chọn, không khởi tạo tất cả hội viên.
+        matched = ensure_student_portal_account(matched)
         password_hash = str(matched.get("portal_password_hash") or "").strip()
 
-        # Nếu học viên cũ chưa có hash, dùng SĐT làm mật khẩu lần đầu
-        if not password_hash:
-            matched = ensure_student_portal_account(matched)
-            password_hash = str(matched.get("portal_password_hash") or "").strip()
-
-        if not check_password_hash(password_hash, password):
+        if not password_hash or not check_password_hash(password_hash, password):
             flash("Mật khẩu không đúng.", "danger")
             return redirect(url_for("student_login"))
 
