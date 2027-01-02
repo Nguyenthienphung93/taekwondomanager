@@ -15014,6 +15014,47 @@ def notification_delete(notification_id):
 
     return back_to_current_page("notifications")
     
+def student_recovery_allowed(license_code):
+    """Giới hạn lượt đặt lại mật khẩu chung giữa các worker trên VPS."""
+    import sqlite3
+    import tempfile
+    import time
+
+    instance = hashlib.sha256(str(BASE_DIR).encode("utf-8")).hexdigest()[:16]
+    root = Path(tempfile.gettempdir()) / ("hhd-recovery-" + instance)
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError("Invalid recovery rate directory")
+    if hasattr(os, "getuid") and (root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077):
+        raise RuntimeError("Unsafe recovery rate directory")
+
+    bucket = int(time.time()) // 900
+    code = hashlib.sha256(str(license_code).strip().casefold().encode()).hexdigest()
+    peer = hashlib.sha256(str(request.remote_addr or "unknown").encode()).hexdigest()
+    limits = (("code:" + code, 5), ("peer:" + peer, 30), ("global", 100))
+    # Không lưu ngày sinh, SĐT hoặc mật khẩu trong bảng giới hạn.
+    with sqlite3.connect(str(root / "rate.sqlite3"), timeout=3) as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS recovery_rate ("
+            "bucket INTEGER NOT NULL, key TEXT NOT NULL, hits INTEGER NOT NULL, "
+            "PRIMARY KEY(bucket,key))"
+        )
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM recovery_rate WHERE bucket < ?", (bucket,))
+        for key, limit in limits:
+            hits = conn.execute(
+                "SELECT hits FROM recovery_rate WHERE bucket=? AND key=?", (bucket, key)
+            ).fetchone()
+            if hits and hits[0] >= limit:
+                return False
+        for key, _ in limits:
+            conn.execute(
+                "INSERT INTO recovery_rate(bucket,key,hits) VALUES(?,?,1) "
+                "ON CONFLICT(bucket,key) DO UPDATE SET hits=hits+1", (bucket, key)
+            )
+        return True
+
+
 @app.route("/student-login", methods=["GET", "POST"])
 def student_login():
     if request.method == "POST":
@@ -15023,7 +15064,7 @@ def student_login():
         # QUÊN MẬT KHẨU HỌC VIÊN
         # Reset về mặc định:
         # username = Mã HV hiện tại
-        # password = SĐT đăng ký
+        # password = SĐT mới
         # =========================
         if action == "forgot_password":
             username = request.form.get("reset_username", "").strip()
@@ -15031,50 +15072,63 @@ def student_login():
             phone_raw = request.form.get("reset_phone", "").strip()
 
             birthdate = normalize_birthdate_web(birthdate_raw)
-            phone = re.sub(r"\D", "", phone_raw)
+            # Đồng nhất định dạng với trang tra cứu mã hội viên.
+            phone = member_lookup_phone(phone_raw)
+            error_message = (
+                "Thông tin không đúng. Vui lòng kiểm tra lại Mã hội viên "
+                "và ngày tháng năm sinh."
+            )
 
-            if not username or not birthdate or not phone:
-                flash("Vui lòng nhập đủ Mã HV/Username, ngày sinh và SĐT đăng ký.", "danger")
-                return redirect(url_for("student_login"))
+            def reset_error(message=error_message):
+                flash(message, "student_reset_error")
+                return redirect(url_for("student_login", reset=1))
 
-            students = safe_rows(STUDENT_TABLE)
+            try:
+                # Giới hạn kể cả khi thông tin sai, trước khi truy vấn DB.
+                if not student_recovery_allowed(username[:100]):
+                    return reset_error("Quá nhiều lượt thử. Vui lòng thử lại sau tối đa 15 phút hoặc liên hệ CLB.")
 
-            matched = None
+                if (not username or len(username) > 100 or
+                        not re.fullmatch(r"[0-9]{2}/[0-9]{2}/[0-9]{4}", birthdate_raw) or
+                        not birthdate):
+                    return reset_error()
+                if not phone:
+                    return reset_error("Số điện thoại mới không hợp lệ. Vui lòng kiểm tra lại.")
 
-            for s in students:
-                license_code = str(s.get("license") or "").strip()
-                portal_username = str(s.get("portal_username") or "").strip()
-                student_birthdate = str(s.get("birthdate") or "").strip()
-                student_phone = re.sub(r"\D", "", str(s.get("phonenumber") or ""))
+                fields = "license,birthdate,phonenumber,portal_username,portal_password_hash"
+                rows = (supabase.table(STUDENT_TABLE).select(fields)
+                        .eq("license", username).limit(2).execute().data or [])
+                if len(rows) != 1:
+                    return reset_error()
 
-                same_account = username in [license_code, portal_username]
-                same_birthdate = birthdate == student_birthdate
-                same_phone = phone == student_phone
+                matched = rows[0]
+                license_code = str(matched.get("license") or "").strip()
+                student_birthdate = normalize_birthdate_web(matched.get("birthdate"))
 
-                if same_account and same_birthdate and same_phone:
-                    matched = s
-                    break
+                # Quy trình nội bộ CLB: xác nhận bằng Mã HV và ngày sinh.
+                # SĐT mới KHÔNG cần trùng số cũ; đặt lại mật khẩu khi cả hai khớp.
+                if not license_code or birthdate != student_birthdate:
+                    return reset_error()
 
-            if not matched:
-                flash("Thông tin xác minh chưa đúng. Ken kiểm tra lại Mã HV, ngày sinh hoặc SĐT đăng ký.", "danger")
-                return redirect(url_for("student_login"))
-
-            license_code = str(matched.get("license") or "").strip()
-            student_phone = re.sub(r"\D", "", str(matched.get("phonenumber") or ""))
-
-            if not license_code or not student_phone:
-                flash("Tài khoản thiếu Mã HV hoặc SĐT nên chưa thể reset mật khẩu.", "danger")
-                return redirect(url_for("student_login"))
-
-            supabase.table(STUDENT_TABLE) \
-                .update({
+                query = supabase.table(STUDENT_TABLE).update({
+                    "phonenumber": phone,
                     "portal_username": license_code,
-                    "portal_password_hash": generate_password_hash(student_phone)
-                }) \
-                .eq("license", license_code) \
-                .execute()
+                    "portal_password_hash": generate_password_hash(phone)
+                }).eq("license", license_code)
+                result = student_account_snapshot_filter(
+                    query, matched, ("birthdate", "phonenumber", "portal_username", "portal_password_hash")
+                ).execute()
+                if not result.data:
+                    return reset_error("Thông tin tài khoản vừa thay đổi. Vui lòng kiểm tra lại và thử lại.")
 
-            flash("Đã cài lại tài khoản về mặc định. Tên đăng nhập = Mã HV, mật khẩu = SĐT.", "success")
+            except Exception as e:
+                print("[STUDENT PASSWORD RESET ERROR]", type(e).__name__)
+                return reset_error("Chưa thể cài lại mật khẩu. Vui lòng thử lại hoặc liên hệ CLB.")
+
+            # Nhật ký cho Admin đối chiếu khi học viên cần được hỗ trợ;
+            # không ghi số điện thoại, ngày sinh hoặc mật khẩu.
+            app.logger.warning("Student recovery: password and phone reset for member %r", license_code)
+            flash("Đã cập nhật SĐT mới và cài lại mật khẩu. Vui lòng đăng nhập bằng Mã HV và SĐT mới.", "success")
             return redirect(url_for("student_login"))
 
         # =========================
